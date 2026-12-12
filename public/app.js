@@ -1,0 +1,410 @@
+'use strict';
+const $=id=>document.getElementById(id);
+const {names,tools,things,biomes,recipes,build,info,clamp,distance}=World;
+const {sin,cos,atan2,PI,hypot,floor,round,max,min,abs}=Math;
+const clean=v=>String(v??'').replace(/[^\p{L}\p{N} _-]/gu,'').trim().slice(0,22)||'Nico';
+const esc=v=>String(v).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const read=(key,d)=>{try{return JSON.parse(localStorage.getItem('avesso3.'+key))??d}catch{return d}};
+const write=(key,data)=>{try{localStorage.setItem('avesso3.'+key,JSON.stringify(data));return true}catch{return false}};
+const opt=read('options',{name:'Nico',color:0,low:false,volume:.52,sens:2.3,third:false});
+let slots=read('slots',[]),game=null,link=null,scene=null,section='',pageBefore='',held={},swing=false,drag=false,slot='',toastTimer,lastHUD=0,lastSound=0,damage=0;
+const audio=ForestSound(),view=$('view');
+const art={
+ play:'M6 4l14 8-14 8z',plus:'M12 4v16M4 12h16',users:'M2 20v-2q0-5 6-5t6 5v2M8 4a3.5 3.5 0 1 0 .1 0M16 5a3 3 0 0 1 0 6m1 3q5 0 5 5',
+ settings:'M3 6h7m4 0h7M3 18h11m4 0h3M3 12h2m4 0h12M10 4v4h4V4zM5 10v4h4v-4zM14 16v4h4v-4z',
+ book:'M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14',sound:'M3 10v4h4l5 4V6L7 10zM16 8q4 4 0 8m3-11q7 7 0 14',
+ mute:'M3 10v4h4l5 4V6L7 10zM16 10l5 5m0-5-5 5',close:'M6 6l12 12M18 6 6 18',exit:'M15 4H4v16h11M9 12h13l-4-4m4 4-4 4',
+ home:'M2 11l10-8 10 8m-17-2v12h14V9m-9 12v-7h4v7',
+ hand:'M6 13V6q2-3 3 0v6-9q2-2 3 0v9-8q2-2 3 0v8-5q3-2 3 1v8l-3 5H8l-6-8q0-2 2-1l2 2z',
+ axe:'M5 21 16 4M9 7l3-4 9 5-3 6-6-6z',pick:'M4 21 16 5M6 4q10-3 15 12l-7-7z',
+ sword:'M3 21l6-6m-5-3 8 8M8 13 17 3l5-1-1 5-10 9z',
+ torch:'M10 20l2-8h4l-4 9zM9 10Q5 6 13 2q-1 4 4 4 4 1 0 4z',
+ fruit:'M12 8Q2 4 4 14q2 9 8 6 6 3 8-6 2-10-8-6M12 8q-1-6 5-6m-5 5L9 3',
+ wood:'M3 13 15 3q7 0 6 7L9 21M4 13q-4 5 2 8 6 0 3-6zM9 12l8-6',
+ fiber:'M4 21 18 6M8 17Q1 7 21 3 20 22 8 17Z',
+ glass:'M4 10l5-7h7l5 7-9 11zM4 10h17M9 4l3 17 4-17',
+ stone:'M2 14l6-9 9 1 5 9-5 5H7zM8 5l4 8 5-7m-5 7-5 7',
+ fire:'M12 2Q5 12 8 12L5 9q-6 13 7 13 13 0 7-13l-3 4q3-3-4-11z',
+ gate:'M3 21V10a9 9 0 0 1 18 0v11h-4V10a5 5 0 0 0-10 0v11zM12 11l2 3-2 3-2-3z',
+ chest:'M3 9v11h18V9q0-5-4-5H7Q3 4 3 9zM3 10h18m-11 0v4h4v-4',bench:'M2 8h20v4H2zM5 13v7m14-7v7M6 5h9',
+ stew:'M3 12h18q-1 9-9 9t-9-9M8 8V5m4 3V3m4 5V5'};
+function icon(k){
+ let hue=({wood:'#ffbb72',glass:'#68f4ec',fruit:'#ff8982',copper:'#ffa25e',fiber:'#addf88',torch:'#ffbf58',fire:'#ff9b51',gate:'#69edda',sword:'#d7edff'})[k]||'currentColor';
+ return '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="'+hue+'" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="'+(art[k]||(['copper','iron'].includes(k)?art.stone:art.home))+'"/></svg>';
+}
+const btn=(id,label,ic='',cl='')=>'<button type="button" data-do="'+id+'" class="'+cl+'">'+(ic?icon(ic):'')+label+'</button>';
+function note(msg,fx){
+ if(fx)audio.play(fx);
+ if(fx==='hurt')damage=1;
+ if(!msg)return;
+ $('toast').textContent=msg;$('toast').hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').hidden=true,2350);
+}
+function unlock(){held={};swing=drag=false;if(document.pointerLockElement)document.exitPointerLock?.()}
+function lock(){
+ if(!game||section)return;
+ view.focus();try{view.requestPointerLock?.()?.catch(()=>{})}catch{}
+}
+function modal(id,title,content,wide=false){
+ section=id;unlock();
+ $('sheet').hidden=false;$('panel').className=wide?'wide':'';
+ $('panel').innerHTML='<header><div><div class="eyebrow">Avesso &nbsp; / &nbsp; '+(game?esc(game.s.title):'As Terras do Tear')+'</div><h2>'+title+'</h2></div>'+btn('back','','close','square')+'</header>'+content;
+ $('panel').scrollTop=0;
+}
+function back(){
+ if(section==='wait'&&link){finish(0,'Conexão cancelada.');return}
+ if(section==='options'||section==='guide'||section==='portal'&&pageBefore==='pause'){
+  if(pageBefore==='pause'&&game){pageBefore='';pause();return}
+ }
+ section='';pageBefore='';$('sheet').hidden=true;
+ if(game)lock();else lobby();
+}
+function lobby(){
+ $('lobby').hidden=false;$('hud').hidden=true;
+ $('menu').innerHTML=(slots.length?btn('continue','Continuar','play','primary')+btn('slots','Meus mundos','home'):'')+
+ btn('new','Novo mundo',slots.length?'plus':'play',slots.length?'':'primary')+btn('join','Entrar com amigo','users')+btn('guide','Guia de campo','book');
+ $('corner').innerHTML='<button data-do="sound" aria-label="Alternar som">'+icon(opt.volume?'sound':'mute')+'</button><button data-do="options" aria-label="Opções">'+icon('settings')+'</button>';
+}
+function character(){
+ return '<label>Seu nome<input id="nickname" maxlength="15" value="'+esc(opt.name)+'"></label><div class="row"><b>Casaco</b><div class="row">'+Art.coats.map((c,i)=>'<button data-do="color:'+i+'" class="swatch '+(opt.color===i?'sel':'')+'" aria-label="Cor '+(i+1)+'" style="background:#'+c.toString(16).padStart(6,'0')+'"></button>').join('')+'</div></div>';
+}
+function newWorld(){
+ modal('new','Abrir um mapa','<p>A chuva juntou dois mapas antigos. Descubra os cinco biomas, erga seu abrigo e reconstrua o Tear para atravessar entre mundos.</p>'+
+ '<label>Nome do mundo<input id="title" maxlength="22" value="Vale das Brumas"></label><label>Semente &nbsp; <small>Mesmo número, mesmo terreno</small><input id="seed" type="number" min="1" max="2147483647" value="'+(1+floor(Math.random()*2147483646))+'"></label>'+character()+btn('start','Começar aventura','play','primary action'));
+}
+function identity(){opt.name=clean($('nickname')?.value||opt.name).slice(0,15);write('options',opt)}
+function init(s,away=false){
+ const w=World.make(s.seed);
+ const sim=Simulation(s,w,(p,m,fx)=>{
+  if(p===s.p){note(m,fx);if(section&&['bag','craft','trade','chest'].includes(section))refresh()}
+  else link?.notify(m,fx);
+ });
+ game={s,w,p:s.p,sim,mobs:[],third:opt.third,away,part:'',rot:0,preview:null,other:null};
+ $('lobby').hidden=true;$('sheet').hidden=true;$('hud').hidden=false;section='';pageBefore='';held={};lastHUD=-1;
+ if(!away)lock();else note('Passagem aberta. Clique na cena para controlar a câmera.','return');
+ return game;
+}
+function save(manual=false){
+ if(!game||game.away||!slot)return;
+ let s=game.s,copy=s,v=game.sim.guest;
+ if(v?.reserved?.length){
+  copy=JSON.parse(JSON.stringify(s));
+  for(let [id,n] of v.reserved)if(copy.base[id])World.give(copy.base[id],'wood',n);else World.give(copy.p,'wood',n);
+ }
+ if(!write(slot,copy)){note('Sem espaço para salvar. Exporte seu mundo no menu.');return}
+ let meta={slot,title:s.title,day:s.day,seed:s.seed,xp:s.p.xp};
+ slots=[meta,...slots.filter(v=>v.slot!==slot)];
+ write('slots',slots);if(manual)note('Mundo salvo neste navegador.','craft');
+}
+function load(id){
+ let s=read(id,null);
+ if(!s?.p){note('Não foi possível ler esse mundo.');return}
+ slot=id;init(s);save();
+}
+function home(){
+ if(link){let old=link;link=null;old.close()}
+ if(game&&!game.away)save();
+ game=null;slot='';section='';pageBefore='';unlock();scene.clear();$('sheet').hidden=true;lobby();
+}
+function pause(){
+ save();let v=game.away,a=link?.host;
+ modal('pause',v?'Em visita':esc(game.s.title),'<p>'+ (link?'A partida online continua com o menu aberto.':'O mundo está pausado. O progresso fica neste navegador.')+'</p><div class="stack">'+
+ btn('back','Voltar ao jogo','play','primary')+(!v?btn('save','Salvar agora','book')+btn('backup','Baixar cópia do mundo','home'):'')+
+ (a?btn('portal','Minha sala • '+link.code,'gate'):'')+btn('options','Opções','settings')+btn('guide','Guia de campo','book')+btn('quit',v?'Sair sem extrair':'Salvar e voltar ao início','exit')+'</div>');
+}
+function options(){
+ modal('options','Opções','<label>Volume<input id="volume" type="range" min="0" max="100" value="'+round(opt.volume*100)+'"></label><label>Sensibilidade do mouse<input id="sens" type="range" min="5" max="50" value="'+round(opt.sens*10)+'"></label><label class="row">Modo econômico<input id="low" type="checkbox" '+(opt.low?'checked':'')+'></label><p>Reduz resolução, distância de visão e efeitos de sombra. Limita o jogo a 30 quadros por segundo.</p><label class="row">Câmera em terceira pessoa<input type="checkbox" id="third" '+((game?.third??opt.third)?'checked':'')+'></label>'+btn('back','Concluir','','primary action'));
+}
+function guide(){
+ const help=[['W A S D','Andar e nadar'],['Mouse','Olhar ao redor. Se a câmera estiver livre, clique na cena ou arraste.'],['Shift • Espaço','Correr e pular'],['E • Clique','Interagir ou coletar. Clique também ataca.'],['I • C • B','Mochila, fabricar e construir'],['R • X','Girar a prévia e desmontar uma peça sua'],['1 a 5 • F','Equipar item e comer'],['V • M','Alterar câmera e abrir o atlas'],['Esc • P','Fechar menu ou pausar']];
+ modal('guide','Guia de campo','<p>Recolha o galho e a pedra à frente. Abra C, fabrique um machado e derrube árvores. A picareta extrai ferro das rochas prateadas e vidro de lua dos cristais azuis.</p>'+help.map(([k,v])=>'<div class="row line"><kbd>'+k+'</kbd><small>'+v+'</small></div>').join('')+
+ '<h3>Um lugar para voltar</h3><p>Escolha uma peça em B. Olhe para o chão, alinhe a prévia e clique. Verde permite construir. Use o botão direito para cancelar. Para encaixar a parede, mire no centro do piso e use R. Chegue perto do fogo para se curar e espantar os Fiapos da noite. O telhado reduz a fome na chuva.</p><h3>A outra margem</h3><p>O mascate de toldo listrado troca materiais. Procure o primeiro em X −8, Z −8. Para viajar, construa uma bancada, erga o Tear por perto e use E nele. Um convite permite cooperar. Fendas abertas permitem invasões com combate e saque de até três madeiras do baú. Retorne usando E no Tear.</p><p>Solo funciona sem rede após carregar. Durante o online, mantenha a aba aberta e visível. Jogue com teclado e mouse.</p>'+btn('back','Entendi','','primary action'));
+}
+function item(k,n){return '<div class="item">'+icon(k)+names[k]+' <b>'+n+'</b></div>'}
+function inventory(p){return '<div class="tinygrid">'+things.map(k=>item(k,p.bag[k]||0)).join('')+'</div>'}
+function costs(p,c){return Object.entries(c).map(([k,v])=>'<em class="'+((p.bag[k]||0)<v?'lack':'')+'">'+names[k]+' '+(p.bag[k]||0)+'/'+v+'</em>').join(' · ')}
+function bag(){
+ let p=game.p;modal('bag','Mochila',inventory(p)+'<h3>Equipamento</h3><div class="stack">'+tools.filter(k=>k==='hand'||p.bag[k]).map(k=>btn('equip:'+k,names[k]+(p.tool===k?' • em uso':''),k,'mini')).join('')+'</div><div class="pair">'+btn('eat','Comer','fruit')+btn('craft','Fabricar','axe')+'</div>');
+}
+function book(isBuild){
+ let p=game.p;
+ if(p.raid)return note('Você está em uma invasão. Volte ao Tear para extrair.');
+ let ids=isBuild?build:Object.keys(recipes).filter(k=>!build.includes(k));
+ modal(isBuild?'build':'craft',isBuild?'Construir':'Fabricar','<div class="pair">'+btn('craft','Fabricação','axe',isBuild?'':'primary')+btn('build','Construção','home',isBuild?'primary':'')+'</div><p>'+(isBuild?'Escolha uma peça. Clique para colocar, R para girar e botão direito para cancelar.':'Os itens fabricados são equipados automaticamente.')+'</p><div class="cards">'+ids.map(k=>{
+  const why=game.sim.need(p,k);
+  return btn((isBuild?'place:':'make:')+k,'<span><strong>'+names[k]+'</strong>'+info[k]+'<br>'+costs(p,recipes[k])+(why&&!why.includes('materiais')?'<br><em class="lack">'+why+'</em>':'')+'</span>',k);
+ }).join('')+'</div>',true);
+}
+function atlas(){
+ const p=game.p;
+ let list=biomes.map((b,i)=>'<div class="row line"><b>'+(p.seen.includes(i)?'✓ ':'◇ ')+b+'</b><small>'+['Frutas e madeira','Fibras e ipês','Pinheiros e ferro','Cactos e cobre','Salgueiros e cristais'][i]+'</small></div>').join('');
+ modal('atlas','Atlas do viajante','<p>Dia '+game.s.day+' &nbsp; • &nbsp; Semente '+game.s.seed+' &nbsp; • &nbsp; '+p.seen.length+'/5 biomas</p>'+list+'<h3>Rumo ao acampamento</h3><p>X '+round(p.home[0])+' &nbsp; Z '+round(p.home[1])+' &nbsp; • &nbsp; '+round(hypot(p.x-p.home[0],p.z-p.home[1]))+' m</p><p>O norte diminui Z. O leste aumenta X. Explore as terras além da clareira e erga o Farol.</p>'+btn('back','Voltar','','primary action'));
+}
+function trade(){
+ let n=aim();if(n?.k!=='shop')return note('Olhe para a barraca de perto.');
+ let who=['Bento','Mira','Pingo','Tito'][floor(n.r*4)];
+ modal('trade',who+' • Mascate','<p>“Mudou o dia, mudou o preço. Até a lua faz negócio comigo!”</p>'+inventory(game.p)+'<div class="stack">'+World.trades(n,game.s.day).map(([cost,k,v],j)=>btn('buy:'+j,'<span>'+costs(game.p,cost)+' &nbsp; → &nbsp; '+v+' '+names[k]+'</span>',k)).join('')+'</div>');
+}
+function chest(){
+ let t=aim();if(t?.k!=='chest')return note('Olhe para o baú.');
+ modal('chest','Baú de viagem','<p>Em invasões, até três unidades de madeira podem ser levadas. Os outros materiais ficam protegidos.</p>'+things.map(k=>'<div class="row line"><b>'+names[k]+'</b><div class="row">'+btn('put:'+k,'Guardar ('+(game.p.bag[k]||0)+')','','mini')+btn('take:'+k,'Retirar ('+(t.bag[k]||0)+')','','mini')+'</div></div>').join(''));
+}
+function refresh(){const pos=$('panel').scrollTop;({bag,craft:()=>book(false),trade,chest})[section]?.();$('panel').scrollTop=pos}
+
+function join(){
+ modal('join','Entrar com amigo','<p>Seu amigo precisa construir o Tear e abrir uma sala. A visita usa equipamento emprestado. Volte pelo Tear para guardar sua coleta no seu último mundo.</p><label>Código de 8 caracteres<input id="code" placeholder="Ex. 5EA80D32" maxlength="8" autocomplete="off"></label>'+character()+'<p>Use convites com pessoas de confiança. A conexão direta entre amigos pode revelar o endereço IP aos participantes.</p>'+btn('connect','Atravessar','gate','primary action'));
+}
+function portal(){
+ if(link?.host){
+  modal('portal','Sua passagem','<p>Envie o código a um amigo. A sala tem dois lugares. '+(link.public?'Fendas abertas para invasores.':'Apenas amigos com o código.')+'</p><div class="row"><span class="code">'+link.code+'</span>'+btn('copy','Copiar')+'</div><p>'+(link.connected&&!link.raid?'Amigo conectado.':'Mantenha o jogo em primeiro plano.')+'</p><div class="stack">'+btn('back','Voltar ao mundo','play','primary')+btn('stop','Fechar a sala','exit')+'</div>');
+ }else modal('portal','Tear dos mapas','<p>A linha de luz que costurava os mapas ainda vibra. Você pode receber uma pessoa por vez enquanto joga.</p><div class="stack">'+btn('host','Criar convite privado','users','primary')+btn('public','Hospedar com invasões','gate')+btn('raid','Invadir uma fenda aleatória','sword')+'</div><p>Convites usam conexão direta quando disponível. Compartilhe o código só com amigos de confiança. A conexão direta pode revelar seu IP ao amigo.</p><p>Com invasões, desconhecidos podem entrar de surpresa, lutar e levar até 3 madeiras do baú em 4 minutos. As construções ficam protegidas. Use E no Tear para extrair.</p>');
+}
+let awaySlot='';
+function finish(loot=0,reason='Visita encerrada.',reward=null){
+ let old=link;
+ if(!old)return;
+ const hosting=old.host;link=null;old.close();
+ if(hosting){
+  if(section==='portal')back();note(reason);return;
+ }
+ if(game?.away)game=null;
+ let restore=awaySlot;awaySlot='';
+ if(loot||reward){
+  const target=restore||slots[0]?.slot;
+  let data=read(target,null)||World.fresh(floor(Math.random()*1e9),'Meu refúgio',opt.name,opt.color);
+  World.give(data.p,'wood',loot);
+  if(reward){
+   for(let k of things)World.give(data.p,k,clamp(floor(+reward[k]||0),0,999));
+   data.p.xp+=clamp(floor(+reward.xp||0),0,3000);
+  }
+  slot=target||'world'+Date.now();init(data);save();
+ }else if(restore)load(restore);else home();
+ note(reason+(loot?' +'+loot+' madeira':reward?' Coleta guardada.':''),'return');
+}
+async function network(mode){
+ if(link)return;
+ const host=['host','public'].includes(mode),raid=mode==='raid',code=$('code')?.value.trim().toUpperCase();
+ if(!host&&!raid&&!/^[A-F0-9]{8}$/.test(code))return note('Digite o código de 8 caracteres.');
+ if(location.protocol==='file:')return note('Para jogar online, abra o endereço do jogo no Render.');
+ if(game)save();
+ if(!host){identity();awaySlot=game?slot:'';game=null;slot='';$('hud').hidden=true}
+ modal('wait','Seguindo a luz…','<p>Procurando a outra ponta do Tear.</p>'+btn('back','Cancelar'));
+ const session=link=Link({game:()=>game,clean,save,note,finish,start:m=>{
+  let s=World.fresh(m.seed,clean(m.title));s.base=m.map.base;s.cut=m.map.cut;s.p=m.p;return init(s,true);
+ }});
+ try{
+  await session.open(host,{code,name:opt.name,color:opt.color,public:mode==='public',raid});
+  if(link!==session)return;
+  if(host)portal();
+  else setTimeout(()=>{if(link===session&&!session.connected)finish(0,'Sem resposta do anfitrião. Tente novamente.')},18000);
+ }catch(e){if(link===session)finish(0,e.message.includes('fetch')?'Serviço online indisponível.':e.message)}
+}
+function cmd(op,k,extra={}){
+ const g=game;if(!g)return;
+ let c={op,k,...extra};
+ if(g.away)link?.command(c);
+ else g.sim.act(g.p,c);
+}
+function aim(){return game?.sim.target(game.p,game.mobs,game.other)}
+function use(){
+ if(game.part){place();return}
+ let t=aim();
+ if(t?.k==='shop')return trade();
+ if(t?.k==='bench')return book(false);
+ if(t?.k==='gate'&&!game.away)return portal();
+ if(t?.k==='chest'&&!game.p.raid)return chest();
+ if(t?.k==='beacon')return atlas();
+ cmd('use');
+}
+function place(){cmd('build',game.part,{rot:game.rot})}
+function equip(k){game.part='';cmd('tool',k)}
+function action(id){
+ let [op,k]=id.split(':');
+ if(op!=='sound')audio.wake(opt.volume);
+ if(op!=='back')audio.play('tap');
+ if(['guide','options','portal'].includes(op))pageBefore=section;
+ switch(op){
+  case 'back':back();break;
+  case 'quit':if(game.away)finish(0,'Você deixou a visita.');else home();break;
+  case 'new':newWorld();break;
+  case 'start':{
+   identity();slot='world'+Date.now();let seed=clamp(floor(Number($('seed').value)||1),1,2147483647);
+   init(World.fresh(seed,clean($('title').value),opt.name,opt.color));save();note('Procure um galho e uma pedra solta.','return');break}
+  case 'continue':load(slots[0].slot);break;
+  case 'slots':modal('slots','Meus mundos','<div class="stack">'+slots.map((s,i)=>btn('load:'+i,esc(s.title)+' &nbsp; · Dia '+s.day+' · '+s.xp+' XP','home')).join('')+'</div><small>Os mundos são salvos neste navegador.</small><label>Restaurar cópia (.json)<input id="restore" type="file" accept=".json"></label>');break;
+  case 'load':load(slots[+k].slot);break;
+  case 'save':save(true);break;
+  case 'backup':{
+   save();let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(read(slot,game.s))],{type:'application/json'}));a.download='Avesso-'+game.s.seed+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),3000);break}
+  case 'join':join();break;
+  case 'portal':portal();break;
+  case 'connect':case 'host':case 'public':case 'raid':network(op);break;
+  case 'stop':finish(0,'Sala fechada.');break;
+  case 'copy':navigator.clipboard?.writeText(link.code).then(()=>note('Código copiado.')).catch(()=>note('Selecione o código para copiar.'));break;
+  case 'options':options();break;
+  case 'guide':guide();break;
+  case 'color':opt.color=Number(k);document.querySelectorAll('.swatch').forEach((b,i)=>b.classList.toggle('sel',i===opt.color));break;
+  case 'sound':opt.volume=opt.volume?0:.52;audio.wake(opt.volume);write('options',opt);lobby();break;
+  case 'craft':book(false);break;
+  case 'build':book(true);break;
+  case 'place':game.part=k;game.rot=0;back();note('Clique para construir. R gira a peça.');break;
+  case 'make':cmd('craft',k);break;
+  case 'equip':equip(k);back();break;
+  case 'eat':cmd('eat');break;
+  case 'buy':cmd('trade',null,{idx:Number(k)});break;
+  case 'put':case 'take':cmd('store',k,{take:op==='take'});break;
+ }
+}
+document.addEventListener('click',e=>{let b=e.target.closest('[data-do]');if(b)action(b.dataset.do);else if(e.target===$('sheet'))back()});
+document.addEventListener('input',e=>{
+ const t=e.target;
+ if(t.id==='sens')opt.sens=t.value/10;
+ if(t.id==='volume'){opt.volume=t.value/100;audio.wake(opt.volume)}
+ if(t.id==='low')opt.low=t.checked;
+ if(t.id==='third'){opt.third=t.checked;if(game)game.third=opt.third}
+ write('options',opt);
+});
+document.addEventListener('change',async e=>{
+ if(e.target.id!=='restore')return;
+ try{
+  const file=e.target.files[0];if(!file||file.size>3800000)throw Error();
+  const s=JSON.parse(await file.text());
+  if(!s?.p?.bag||!Array.isArray(s.p.seen)||!Array.isArray(s.p.home)||!s.base||!s.cut||![s.p.x,s.p.y,s.p.z,s.seed,s.time,s.day].every(x=>Number.isFinite(x)&&abs(x)<1e10)||!tools.includes(s.p.tool))throw Error();
+  if(JSON.stringify(s).match(/[<>&]|__proto__/))throw Error();
+  s.title=clean(s.title);s.p.name=clean(s.p.name);
+  if(!Object.values(s.base).every(n=>build.includes(n.k)&&Number.isFinite(n.x)&&Number.isFinite(n.z)&&Number.isFinite(n.y)))throw Error();
+  slot='world'+Date.now();init(s);save();note('Mundo restaurado.');
+ }catch{note('Não foi possível ler a cópia de mundo.')}
+});
+const menuKeys={KeyI:bag,KeyC:()=>book(false),KeyB:()=>book(true),KeyM:atlas};
+document.addEventListener('keydown',e=>{
+ if(e.repeat)return;
+ if(e.code==='Escape'){if(section)back();else if(game)pause();return}
+ if(!game||section){
+  if(section&&['bag','craft','build','atlas','chest','trade'].includes(section)&&menuKeys[e.code])back();
+  return;
+ }
+ if(e.ctrlKey||e.altKey||e.metaKey)return;
+ const k=e.code;
+ if(k==='Space')e.preventDefault();
+ held[k]=true;
+ if(menuKeys[k])return menuKeys[k]();
+ if(/^Digit[1-5]$/.test(k)){const item=tools[+k.slice(-1)-1];if(item==='hand'||game.p.bag[item])equip(item);else note('Fabrique em C • '+names[item]);return}
+ switch(k){
+  case 'KeyP':pause();break;
+  case 'KeyE':use();break;
+  case 'KeyF':cmd('eat');break;
+  case 'KeyX':cmd('remove');break;
+  case 'KeyR':game.rot=(game.rot+1)%4;break;
+  case 'KeyV':game.third=!game.third;break;
+ }
+});
+document.addEventListener('keyup',e=>delete held[e.code]);
+view.addEventListener('contextmenu',e=>e.preventDefault());
+view.addEventListener('mousedown',e=>{
+ if(section||!game)return;
+ audio.wake(opt.volume);drag=true;
+ if(e.button===2){game.part='';return}
+ if(!document.pointerLockElement&&view.requestPointerLock){lock();return}
+ if(game.part)place();else{cmd('hit');swing=true}
+});
+document.addEventListener('mouseup',()=>{drag=false;swing=false});
+document.addEventListener('mousemove',e=>{
+ if(!game||section||(!document.pointerLockElement&&!drag))return;
+ const p=game.p,m=opt.sens*.001;
+ p.yaw+=clamp(e.movementX||0,-270,270)*m;p.pitch=clamp(p.pitch-(e.movementY||0)*m,-1.47,1.47);
+});
+document.addEventListener('pointerlockchange',()=>{
+ if(!document.pointerLockElement&&game&&!section&&document.hasFocus())pause();
+});
+window.addEventListener('blur',()=>{held={};swing=false;if(game&&!section&&!link)pause()});
+window.addEventListener('pagehide',()=>{save();link?.close()});
+setInterval(()=>save(),15000);
+
+function objective(g){
+ let p=g.p,b=p.bag,has=k=>g.sim.by(p,k,Infinity);
+ if(p.raid)return ['Fenda • '+max(0,Math.ceil((link.end-Date.now())/1000))+' s','Madeira saqueada '+(p.loot||0)+'/3. Volte pelo Tear antes que feche.'];
+ if(g.away)return ['Em cooperação','Explore com seu amigo. Use E no Tear para voltar com sua coleta.'];
+ if(!b.axe&&!b.wood)return ['Primeiros passos','Olhe para o galho no chão e pressione E.'];
+ if(!b.axe&&!b.stone)return ['Pedra solta','Pegue uma pedra cinza com E.'];
+ if(!b.axe)return ['Primeiro machado','Abra C e fabrique o machado.'];
+ if(!has('fire'))return ['Acenda uma fogueira','Colete 3 madeiras e 3 pedras. Construa com B.'];
+ if(!b.pick)return ['Ferro e luar','Fabrique a picareta em C. Procure veios prateados e cristais azuis.'];
+ if(!has('bench'))return ['Oficina','Construa uma bancada para liberar novas receitas.'];
+ if(!has('gate'))return ['O Tear dos mapas','Reúna pedra, ferro e vidro de lua. Abra B perto da bancada.'];
+ if(!g.s.win)return ['Atlas • '+p.seen.length+'/5','Explore os biomas e erga o Farol. Use E no Tear para abrir uma sala.'];
+ return ['Farol aceso','Seu atlas está completo. O mundo continua aberto.'];
+}
+function set(id,html){if($(id)._last!==html){$(id)._last=html;$(id).innerHTML=html}}
+function hud(g){
+ const {p,s}=g,b=p.bag;
+ const bar=(label,value,color)=>'<div class="bar">'+label+'<i><b style="width:'+clamp(round(value),0,100)+'%;background:'+color+'"></b></i><strong>'+round(value)+'</strong></div>';
+ set('vitals','<div class="row"><b>'+esc(p.name)+'</b><small>Nv. '+World.level(p)+' • '+p.xp+' XP</small></div>'+bar('Vida',p.hp,'#ff826b')+bar('Fome',p.food,'#ffcb60')+bar('Fôlego',p.energy,'#65e4bc'));
+ const time=floor(s.time*2);
+ set('location','<b>'+biomes[g.w.biome(p.x,p.z)]+'</b><br><small>Dia '+s.day+' &nbsp; '+String(floor(time/60)).padStart(2,'0')+':'+String(time%60).padStart(2,'0')+' &nbsp; '+(s.rain?'Chuva':time<330||time>1124?'Noite':'Céu limpo')+'</small>');
+ const obj=objective(g);
+ set('objective','<b>'+obj[0]+'</b>'+obj[1]);
+ const dir=['N','NE','L','SE','S','SO','O','NO'];
+ let bearing=((round(p.yaw*4/PI)%8)+8)%8;
+ const home=atan2(p.home[0]-p.x,p.z-p.home[1]);
+ set('direction',dir[bearing]+' &nbsp; · &nbsp; X '+round(p.x)+' &nbsp; Z '+round(p.z)+'<br><small>⌂ '+round(hypot(p.home[0]-p.x,p.home[1]-p.z))+' m &nbsp; '+dir[(round(home*4/PI)+8)%8]+'</small>');
+ let t=aim(),hint='';
+ if(g.preview)hint=names[g.part]+' &nbsp; • &nbsp; '+(g.preview.why||'Clique para colocar')+'<br><small>R gira &nbsp; · &nbsp; Botão direito cancela</small>';
+ else if(t){
+  const object=t===g.other?esc(t.name)+' • '+round(t.hp)+' PV':t.k==='tree'?['Árvore','Ipê','Pinheiro','Cacto','Salgueiro'][t.b]:names[t.k];
+  let label=t===g.other||t.k==='mob'?'Clique':t.k==='chest'&&p.raid?'E • Saquear':t.k==='gate'&&g.away?'E • Voltar':t.k==='shop'?'E • Trocar':t.k==='door'&&t.open?'E • Fechar':['wall','floor','roof','bridge'].includes(t.k)?'X • Desmontar':'E';
+  hint='<kbd>'+label+'</kbd> &nbsp; '+object;
+ }else if(!document.pointerLockElement)hint='Clique para controlar a câmera';
+ if(g.p.swim&&!hint)hint='Nadando';
+ set('prompt',hint);
+ set('quick',[...tools,'fruit'].map((k,i)=>'<div class="slot '+(p.tool===k&&!g.part?'sel':'')+(k!=='hand'&&!b[k]?' lock':'')+'"><small>'+(i===5?'F':i+1)+'</small>'+icon(k)+(i===5?'<b>'+((b.fruit||0)+(b.stew||0))+'</b>':'')+'</div>').join(''));
+ set('info','<strong>'+names[g.part||p.tool]+'</strong><br>Madeira '+(b.wood||0)+' &nbsp; · &nbsp; Pedra '+(b.stone||0)+(link?.host?'<br><span class="micro">'+link.code+(link.public?' • Fendas':' • Privado')+'</span>':''));
+ set('tips','<kbd>I</kbd> Mochila &nbsp; <kbd>C</kbd> Fabricar<br><kbd>B</kbd> Construir &nbsp; <kbd>P</kbd> Menu');
+}
+function weather(t,wet){
+ let c=$('rain'),ctx=c.getContext('2d');
+ if(c.width!==innerWidth||c.height!==innerHeight){c.width=innerWidth;c.height=innerHeight}
+ if(wet<.02&&!c.active)return;
+ ctx.clearRect(0,0,c.width,c.height);c.active=wet>=.02;
+ if(!c.active)return;
+ ctx.strokeStyle='rgba(201,235,255,'+wet*.52+')';ctx.lineWidth=1.3;ctx.beginPath();
+ for(let j=0;j<(opt.low?105:346);j++){
+  let x=(j*151.529+t*118)%c.width,y=(j*394.32+t*(681+(j%19)*11))%c.height;ctx.moveTo(x,y);ctx.lineTo(x+3,y+17);
+ }
+ ctx.stroke();
+}
+let last=-100,paused=-100;
+function loop(ms){
+ const elapsed=ms-last;
+ if(elapsed<(opt.low?32:game?15:30)){requestAnimationFrame(loop);return}
+ let dt=min(.089,elapsed*.001);last=ms;const t=ms*.001;
+ if(game&&section&&!link&&ms-paused<150){requestAnimationFrame(loop);return}
+ paused=ms;
+ if(game){
+  const g=game,p=g.p;
+  const input={f:(+!!held.KeyW)-(+!!held.KeyS),a:(+!!held.KeyD)-(+!!held.KeyA),run:!!(held.ShiftLeft||held.ShiftRight),jump:!!held.Space,yaw:p.yaw,pitch:p.pitch};
+  if(!section||link){
+   if(swing&&!section&&p.cd<=0)cmd('hit');
+   for(let left=dt;left>0;left-=.025){
+    let d=min(.025,left);
+    if(!g.away){g.sim.tick(d,input,link?.input()||{});g.mobs=g.sim.mobs}
+    else{g.sim.move(p,input,d);p.cd=max(0,p.cd-d);g.s.time+=d}
+   }
+   link?.step(input);
+  }
+  g.preview=g.part?g.sim.plan(p,g.part,g.rot):null;
+  if(ms-lastHUD>85){hud(g);lastHUD=ms}
+  damage=max(0,damage-dt*2.4);$('red').style.opacity=damage;
+ }
+ const sky=scene.frame(t,game,opt,dt);
+ if(game?.flicker>ms)$('shade').style.background='radial-gradient(ellipse,transparent 54%,rgba(79,255,236,'+(.15+.1*sin(t*3))+'))';
+ else $('shade').style.background='';
+ weather(t,sky.rain);
+ if(t-lastSound>.115){audio.ambient(t,sky.rain,sky.day,game);lastSound=t}
+ requestAnimationFrame(loop);
+}
+try{
+ lobby();scene=Scene(view);requestAnimationFrame(loop);
+}catch(e){
+ modal('error','Gráficos 3D indisponíveis','<p>'+esc(e.message)+'</p><p>Abra em um PC com WebGL e aceleração gráfica ativos.</p>');
+}
+
