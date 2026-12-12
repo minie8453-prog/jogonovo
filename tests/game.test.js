@@ -85,3 +85,35 @@ test('dois clientes HTTP, convite, movimento, isolamento, saída e invasão',asy
  await wait(80);pub.step({});await wait(90);ok.ok(joined.p.raid);
  await wait(90);g.guest.exit=true;pub.step({});await wait(90);ok.ok(passed);ok.equal(g.guest,null);
 });
+test('do chão ao Tear, sem itens extras',()=>{
+ const {s,w,p,g}=prep(1154);
+ function use(k,x,z){
+  let arr=[];w.near(0,0,15,n=>{if(n.k===k&&!s.cut[n.id])arr.push(n)});
+  arr.sort((a,b)=>Math.hypot(x-a.x,z-a.z)-Math.hypot(x-b.x,z-b.z));
+  const t=arr[0];p.x=t.x;p.z=t.z+2;p.y=w.height(p.x,p.z);p.yaw=0;
+  p.pitch=Math.atan2(t.y+Math.min(.95,t.h/2)-p.y-1.55,2);p.cd=0;
+  ok.equal(g.target(p)?.k,k);g.act(p,{op:'use'});
+ }
+ use('twig',0,-3);use('pebble',1,-2);g.act(p,{op:'craft',k:'axe'});
+ use('tree',-3,-5);use('tree',4,-5);use('bush',-2.8,-1.3);
+ for(let i=0;i<3;i++)use('rock',3,-3);
+ g.act(p,{op:'craft',k:'pick'});use('rock',-3,4);use('ore',-6,-5);use('pebble',2.45,1.82);use('crystal',8,-5);
+ p.x=0;p.z=0;p.pitch=-.55;p.y=w.height(0,0);
+ for(let [k,yaw] of [['fire',0],['bench',Math.PI/2],['gate',-Math.PI/2]]){
+  p.yaw=yaw;ok.equal(g.plan(p,k,0).why,'',k+' • '+g.plan(p,k,0).why);g.act(p,{op:'build',k,rot:0});ok.ok(g.by(p,k));
+ }
+ ok.equal(g.target(p).k,'gate');
+});
+test('modo 3D de compatibilidade renderiza profundidade e os dois lados do plano próximo',()=>{
+ const Soft=require('../public/cpu');
+ let data;
+ const ctx={createImageData:(width,height)=>({width,height,data:new Uint8ClampedArray(width*height*4)}),putImageData:frame=>data=frame.data};
+ const gpu=Soft({width:120,height:100,getContext:()=>ctx});
+ const g=new (require('../public/models').Mesh)();
+ g.tri([0,1,-1],[-1,-1,-1],[1,-1,-1],0x00ff00,2);
+ g.tri([0,1,-2],[-1,-1,-2],[1,-1,-2],0xff0000,2);
+ g.tri([1,1,1],[2,1,-1],[1,-1,-3],0x222222);
+ let env={eye:[0,0,0],look:[0,0,-1],right:[1,0,0],up:[0,1,0],sun:[1,1,0],horizon:[1,.9,.7],light:[1,1,1],day:1,dusk:0,time:0,fires:[],rain:0,dist:40,focal:[1,1]};
+ gpu.render(env,[],g.a,[]);
+ ok.deepEqual([...data.slice(24240,24244)],[0,255,0,255]);
+});

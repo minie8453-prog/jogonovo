@@ -154,7 +154,7 @@ const Simulation = (s,world,emit=()=>{})=>{
     give(p,k,1);if(tools.includes(k))p.tool=k;
    }
    pay(p,recipes[k]);p.xp+=8;
-   say(p,k==='beacon'?'O atlas está completo!':names[k]+' pronto!','craft');return;
+   say(p,k==='beacon'?'O atlas está completo!':'+ '+names[k],'craft');return;
   }
   const t=target(p);
   if(op==='trade'&&t?.k==='shop'&&Number.isInteger(idx)){

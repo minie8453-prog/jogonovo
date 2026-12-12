@@ -78,15 +78,15 @@ function Scene(canvas){
   let b=gpu.upload(g.a);b.near=b.show=true;return b;
  }
  function frame(t,game,opt,dt){
-  const lobby=!game,low=opt.low;
+  const lobby=!game,low=opt.low||gpu.soft;
   let p=game?.p,w=game?.w,s=game?.s,eye,yaw,pitch,third=game?.third;
   const rw=canvas.clientWidth,rh=canvas.clientHeight,ratio=rw/rh;
-  const density=min(devicePixelRatio||1,(low?1050:1920)/rw,low?.84:1.3);
+  const density=gpu.soft?min(1,(opt.low?570:840)/rw,540/rh):min(devicePixelRatio||1,(low?1050:1920)/rw,low?.84:1.3);
   if(canvas.width!==floor(rw*density)||canvas.height!==floor(rh*density)){canvas.width=floor(rw*density);canvas.height=floor(rh*density)}
   const buffers=[],dyn=new Mesh(),arm=new Mesh(),fires=[];
   if(lobby){
    if(!still)still=diorama();
-   buffers.push(still);eye=[0,1.99,.32+sin(t*.15)*.1];yaw=0;pitch=-.027;
+   buffers.push(still);eye=[0,1.99,.32+(gpu.soft?0:sin(t*.15)*.1)];yaw=0;pitch=-.027;
    dyn.place(1.636,.649,-3.19,PI+.87+.13*sin(t*.6),1.13);
    Art.hero(dyn,opt.color,.1*sin(t*2),.22+.11*sin(t*1.8),'axe');
    Art.building(dyn,{x:.553,y:.591,z:-2.48,k:'fire',rot:0},0,t);
@@ -103,13 +103,27 @@ function Scene(canvas){
     for(let [id,b] of chunks)if(b.detail&&b.mask!==w.chunk(b.i,b.j).filter(n=>s.cut[n.id]).map(n=>n.id).join('/')){gpu.dispose(b);chunks.delete(id)}
     revision=version;
    }
-   yaw=p.yaw;pitch=clamp(p.pitch-(third?.19:0),-1.52,1.53);
+   yaw=p.yaw;pitch=p.pitch;
    eye=[p.x,p.y+1.55+(p.moving?.044*sin(p.walk):0),p.z];
    if(third){
+    const dx=sin(yaw)*cos(pitch),dz=-cos(yaw)*cos(pitch);
+    const target=[eye[0]+dx*3.7,eye[1]+3.7*sin(pitch),eye[2]+dz*3.7];
+    let armLength=0;
     for(let a=.25;a<4.6;a+=.25){
-     let x=p.x-sin(yaw)*a*cos(pitch),z=p.z+cos(yaw)*a*cos(pitch),y=p.y+1.58-a*sin(pitch)+a*.134;
-     if(w.height(x,z)+.32>y||game.sim.ground(x,z)>y||Object.values(s.base).some(b=>(b.k==='wall'||b.k==='roof'||b.k==='door'&&!b.open)&&hypot(b.x-x,b.z-z)<1.5&&b.y+b.h>y))break;
-     eye=[x,y,z];
+     let x=p.x-dx*a+cos(yaw)*a*.26,z=p.z-dz*a+sin(yaw)*a*.26,y=p.y+1.55-a*sin(pitch)+a*.222;
+     let blocked=false;
+     w.near(x,z,2.65,n=>{
+      if(s.cut[n.id])return;
+      const h=y-n.y,d=hypot(n.x-x,n.z-z);
+      if(n.k==='tree'&&h<7&&d<(h>1.8?2.5:.48)||n.k==='shop'&&d<1.7&&h<3)blocked=true;
+     });
+     if(blocked||w.height(x,z)+.32>y||game.sim.ground(x,z)>y||Object.values(s.base).some(b=>(b.k==='wall'||b.k==='roof'||b.k==='door'&&!b.open)&&hypot(b.x-x,b.z-z)<1.53&&b.y+b.h>y))break;
+     eye=[x,y,z];armLength=a;
+    }
+    if(armLength<1.15){eye=[p.x,p.y+1.55,p.z];third=false}
+    else{
+     const sx=target[0]-eye[0],sz=target[2]-eye[2];
+     yaw=Math.atan2(sx,-sz);pitch=Math.atan2(target[1]-eye[1],hypot(sx,sz));
     }
    }
    const cx=floor(p.x/SIZE),cz=floor(p.z/SIZE),rad=low?2:3;
@@ -173,6 +187,6 @@ function Scene(canvas){
   gpu.render(env,buffers,dyn.a,arm.a);
   return {rain:wet,day,dusk,loaded:chunks.size};
  }
- return {frame,clear};
+ return {frame,clear,soft:gpu.soft};
 }
 if(typeof module!=='undefined')module.exports=Scene;

@@ -58,7 +58,7 @@ function Link(api){
    if(!success)undo(g,v);
    g.sim.guest=null;g.other=null;api.save();
   }
-  L.connected=false;L.end=0;unplug();seen='';remote={};notes=[];remoteTurn=-1;;
+  L.connected=false;L.end=0;unplug();seen='';remote={};notes=[];remoteTurn=-1;
  }
  function visitor(msg){
   let g=api.game(),gate=g.sim.by(g.p,'gate',Infinity);
@@ -79,6 +79,12 @@ function Link(api){
   if(m.end&&!L.host){
    api.finish(m.ok===true?World.clamp(Math.floor(Number(m.loot)||0),0,3):0,m.ok?'Você voltou pelo Tear.':'O tempo da passagem acabou.',m.ok&&!L.raid?m.reward:null);
    return;
+  }
+  if(!L.host){
+   if(/[<>&]|__proto__/.test(JSON.stringify(m)))return;
+   if(!m.p||!m.owner||!m.p.bag||!Array.isArray(m.p.seen)||!Array.isArray(m.p.home)||!World.tools.includes(m.p.tool))return;
+   if(![m.p.x,m.p.y,m.p.z,m.owner.x,m.owner.y,m.owner.z,m.time,m.day,m.seed,m.p.xp,m.p.food,m.p.hp,m.p.energy].every(x=>Number.isFinite(x)&&Math.abs(x)<1e10))return;
+   if(m.map&&(!m.map.base||!m.map.cut||!Object.values(m.map.base).every(n=>n&&World.build.includes(n.k)&&Number.isFinite(n.x)&&Number.isFinite(n.z)&&Number.isFinite(n.y))))return;
   }
   if(!Number.isSafeInteger(m.turn)||m.turn<=remoteTurn)return;
   remoteTurn=m.turn;
@@ -138,7 +144,7 @@ function Link(api){
    if(Math.hypot(x/10-p.x,z/10-p.z)<68)map.cut[id]=value;
   }
   let signature=JSON.stringify(map),changed=signature!==seen||turn%27===0;
-  if(signature.length>39000){api.note('Região muito grande para o modo online.');close();return}
+  if(signature.length>39000){api.finish(0,'Região muito grande para o modo online.');return}
   if(changed)seen=signature;
   send({turn:++turn,time,rain,day,seed,title,owner,p,mobs:g.sim.mobs,notes:notes.splice(0,6),left:L.end?L.end-Date.now():0,map:changed?map:null});
  }

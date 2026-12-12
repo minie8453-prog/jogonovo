@@ -51,6 +51,7 @@ function modal(id,title,content,wide=false){
  $('panel').scrollTop=0;
 }
 function back(){
+ if(section==='error'){location.reload();return}
  if(section==='wait'&&link){finish(0,'Conexão cancelada.');return}
  if(section==='options'||section==='guide'||section==='portal'&&pageBefore==='pause'){
   if(pageBefore==='pause'&&game){pageBefore='';pause();return}
@@ -304,7 +305,7 @@ view.addEventListener('mousedown',e=>{
  if(section||!game)return;
  audio.wake(opt.volume);drag=true;
  if(e.button===2){game.part='';return}
- if(!document.pointerLockElement&&view.requestPointerLock){lock();return}
+ if(!document.pointerLockElement&&view.requestPointerLock){lock();if(e.button===0&&!game.part)cmd('hit');else if(game.part)place();return}
  if(game.part)place();else{cmd('hit');swing=true}
 });
 document.addEventListener('mouseup',()=>{drag=false;swing=false});
@@ -375,9 +376,9 @@ function weather(t,wet){
 let last=-100,paused=-100;
 function loop(ms){
  const elapsed=ms-last;
- if(elapsed<(opt.low?32:game?15:30)){requestAnimationFrame(loop);return}
+ if(elapsed<(scene.soft?(game?40:75):opt.low?32:game?15:30)){requestAnimationFrame(loop);return}
  let dt=min(.089,elapsed*.001);last=ms;const t=ms*.001;
- if(game&&section&&!link&&ms-paused<150){requestAnimationFrame(loop);return}
+ if(section&&!link&&ms-paused<200){requestAnimationFrame(loop);return}
  paused=ms;
  if(game){
   const g=game,p=g.p;

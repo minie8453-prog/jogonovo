@@ -1,8 +1,8 @@
 # Avesso 3D • As Terras do Tear
 
-Aventura de sobrevivência em primeira e terceira pessoa. Alfa para PC, teclado e mouse. O mundo é gerado no navegador em WebGL, com arte geométrica e áudio originais. A pasta public não requer bibliotecas de terceiros.
+Aventura de sobrevivência em primeira e terceira pessoa. Alfa para PC, teclado e mouse. O mundo é gerado no navegador em WebGL ou pelo modo 3D de compatibilidade, com arte geométrica e áudio originais. A pasta public não requer bibliotecas de terceiros.
 
-[Visão de produto e superprompt](SUPERPROMPT.md)
+[Jogar no Render](https://avesso-3d.onrender.com) · [Visão de produto e superprompt](SUPERPROMPT.md)
 
 ## Rodar no computador
 

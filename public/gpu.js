@@ -102,8 +102,8 @@ void main(){
  gl_FragColor=vec4(col,1.);
 }`;
 function create(canvas){
- const gl=canvas.getContext('webgl',{alpha:false,antialias:true,preserveDrawingBuffer:false});
- if(!gl)throw Error('Ative a aceleração gráfica e o WebGL no navegador para abrir o mundo 3D.');
+ let gl;try{gl=canvas.getContext('webgl',{alpha:false,antialias:true,preserveDrawingBuffer:false})}catch{gl=null}
+ if(!gl)return Soft3D(canvas);
  const {ARRAY_BUFFER:AB,FRAMEBUFFER:FB,TEXTURE_2D:T}=gl;
  function program(v,f,attrs){
   let p=gl.createProgram();

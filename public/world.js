@@ -80,7 +80,7 @@ function make(seed){
    else if(b===4&&n>.46)k='crystal';
    add(k,x,z);
   }
-  const start=[['twig',-.07,-2.34],['pebble',1.1,-2.45],['tree',-2.8,-4.6],['tree',4.6,-5.3],['rock',2.8,-3.5],['bush',-2.8,-1.3],['twig',-4,1],['tree',1.3,5],['tree',-5,5],['rock',-2.6,3.8],['ore',-5.5,-5.4],['crystal',8,-4.8],['shop',-8,-8],['tree',6,1.7],['bush',4,3]];
+  const start=[['twig',-.07,-2.34],['pebble',1.1,-2.45],['tree',-2.8,-4.6],['tree',4.6,-5.3],['rock',2.8,-3.5],['bush',-2.8,-1.3],['twig',-4,1],['pebble',2.45,1.82],['tree',1.3,5],['tree',-5,5],['rock',-2.6,3.8],['ore',-5.5,-5.4],['crystal',8,-4.8],['shop',-8,-8],['tree',6,1.7],['bush',4,3]];
   for(let [k,x,z] of start)if(floor(x/SIZE)===cx&&floor(z/SIZE)===cz)add(k,x,z);
   if(cache.size>=150)cache.delete(cache.keys().next().value);
   cache.set(id,nodes);
