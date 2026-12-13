@@ -5,6 +5,20 @@ function Soft3D(canvas,transparent=false){
  if(!ctx)throw Error('O navegador não permite desenhar a cena.');
  const {floor,ceil,abs,min,max,hypot,sin,cos,sqrt}=Math;
  let frame,depth,pixels,width,height,cached=null;
+ const texture=transparent?null:new Float32Array(256*256);
+ if(texture){
+  // Ruído com três escalas, amostrado no espaço do mundo sem gerar texturas por região.
+  let seed=12345;
+  for(const [period,amplitude] of [[32,.075],[9,.059],[2,.052]]){
+   const size=Math.round(256/period),layer=new Float32Array(size*size);
+   for(let i=0;i<layer.length;i++)layer[i]=((seed=Math.imul(seed,16807)>>>0)/4294967296-.5)*amplitude;
+   for(let x=0;x<256;x++)for(let y=0;y<256;y++){
+    const u=x*size/256,v=y*size/256,i=floor(u),j=floor(v),a=u-i,b=v-j;
+    const row=k=>layer[k*size+i]*(1-a)+layer[k*size+(i+1)%size]*a;
+    texture[256*y+x]+=(1-b)*row(j)+b*row((j+1)%size);
+   }
+  }
+ }
  const upload=a=>({data:new Float32Array(a)});
  const pack=(r,g,b)=>(255<<24)|(min(255,max(0,b*255))<<16)|(min(255,max(0,g*255))<<8)|min(255,max(0,r*255));
  function render(e,buffers,actors,hand){
@@ -56,7 +70,9 @@ function Soft3D(canvas,transparent=false){
   }
   // Coordenadas de câmera e recorte no plano próximo. Interpola 1/z na tela.
   const nx=new Float64Array(6),ny=new Float64Array(6),nz=new Float64Array(6);
-  function triangle(x1,y1,z1,x2,y2,z2,x3,y3,z3,color,mode){
+  // Cores dos cantos e profundidade do rio também passam pelo recorte de câmera.
+  const attrs=new Float64Array(18),clipped=new Float64Array(18);
+  function triangle(x1,y1,z1,x2,y2,z2,x3,y3,z3,color,mode,field=attrs,m=3,n=6){
    z1=1/z1;z2=1/z2;z3=1/z3;
    x1=hw+x1*z1*fx;y1=hh-y1*z1*fy;
    x2=hw+x2*z2*fx;y2=hh-y2*z2*fy;
@@ -69,6 +85,9 @@ function Soft3D(canvas,transparent=false){
    let ia=by/det,ib=-ay/det,ja=-bx/det,jb=ax/det;
    let startA=(xl-x1)*ia+(yt-y1)*ja,startB=(xl-x1)*ib+(yt-y1)*jb;
    let dz1=z2-z1,dz2=z3-z1;
+   const r0=field[0],g0=field[1],b0=field[2];
+   const ra=(field[m]-r0)*z2,ga=(field[m+1]-g0)*z2,ba=(field[m+2]-b0)*z2;
+   const rb=(field[n]-r0)*z3,gb=(field[n+1]-g0)*z3,bb=(field[n+2]-b0)*z3;
    for(let j=yt;j<=yb;j++,startA+=ja,startB+=jb){
     let a=startA,b=startB,idx=j*width+xl;
     for(let x=xl;x<=xr;x++,a+=ia,b+=ib,idx++){
@@ -79,14 +98,27 @@ function Soft3D(canvas,transparent=false){
       depth[idx]=d;
       if(mode===1||mode===4||mode===13){
        const wave=sin(j*.61+time*1.612+sin(x*.038+time)*2.76)+cos(x*.107+j*.643+time*.78);
-       if(mode===4)pixels[idx]=wave<-.83?waterNear:wave>1.07?waterFoam:color;
-       else if(mode===13&&wave>1.67)pixels[idx]=waterFoam;
-       else pixels[idx]=wave>1.623?color+0x141c1a:wave<-.87?color-0x040604:color;
-      }else if((mode===8||mode===14||mode===12||mode===15||mode===10||mode===11)&&d>.069){
+       const col=r0+(ra*a+rb*b)/d,edge=col+wave*.031;
+       if(edge<.045||abs(edge-.162)<.012&&wave>.1)pixels[idx]=waterFoam;
+       else{
+        const L=min(1,max(0,1-col*.56)),shine=wave*.018+max(0,wave-1.6)*.272;
+        pixels[idx]=pack((.069+.191*L+shine)*strength+hr*.097,(.231+.271*L+shine)*strength+hg*.141,(.292+.175*L+shine)*strength+hb*.161);
+       }
+      }else if(mode===8){
+       const D=1/d;
+       let grit=0;
+       if(D<27){
+        const u=ex+((x-hw)/fx*rx+(hh-j)/fy*ux+vx)*D;
+        const v=ez+((x-hw)/fx*rz+(hh-j)/fy*uz+vz)*D;
+        const grain=texture?.[(floor(u*62)&255)+((floor(v*62)&255)<<8)]||0;
+        grit=(grain+((x*19+j*43+x*j%17&7)-3.5)*.0056)*min(1,(27-D)*.085);
+       }
+       pixels[idx]=pack(r0+(ra*a+rb*b)*D+grit,g0+(ga*a+gb*b)*D+grit,b0+(ba*a+bb*b)*D+grit*.79);
+      }else if((mode===14||mode===12||mode===15||mode===10||mode===11)&&d>.069){
        let q=(x*17+j*37+(x*j%17))&7;
        const D=1/d,U=floor((x-hw)*D*12/fx),V=floor(13*D+j*D*.028);
        const seed=Math.imul(9277,U)^Math.imul(V,35609);
-       let grain=(seed^(seed>>>7))&7;
+       let grain=(Math.imul(seed^(seed>>>11),1103515245)>>>27)&7;
        if(mode===12)grain=(U+floor(j/23)+floor(V*.29))&7;
        let amt=grain*2+q;
        pixels[idx]=amt<=5?color-0x050708:amt>=16?color+0x060809:amt<=9?color-0x020304:color;
@@ -96,7 +128,7 @@ function Soft3D(canvas,transparent=false){
    }
   }
   const strength=.38+.62*day-.21*rain;
-  const waterFoam=pack(.88*strength,.944*strength,.872*strength),waterNear=pack(.298*strength,.541*strength,.504*strength);
+  const waterFoam=pack(.88*strength,.944*strength,.872*strength);
   const ambientR=.23+day*.41,ambientG=.31+day*.401,ambientB=.53+day*.271;
   function batch(arr){
    for(let i=0;i<arr.length;i+=30){
@@ -116,14 +148,8 @@ function Soft3D(canvas,transparent=false){
     let ambient=.865+normalY*front*.119;
     let R=arr[i+6],G=arr[i+7],B=arr[i+8];
     let red=R*(ambientR*ambient+light[0]*lit),green=G*(ambientG*ambient+light[1]*lit),blue=B*(ambientB*ambient+light[2]*lit);
-    if(mode===1||mode===4||mode===13){
-     let mirror=.18+max(0,.27+vy)*.71;
-     const shallow=min(1,max(0,1-(R+arr[i+16]+arr[i+26])*.213));
-     red=(.079+.2*shallow)*strength+hr*mirror*.75;
-     green=(.286+.186*shallow)*strength+hg*mirror*.76;
-     blue=(.34+.085*shallow)*strength+hb*mirror*.81;
-     if(mode===4){red=.671*strength;green=.813*strength;blue=.756*strength}
-    }
+    const water=mode===1||mode===4||mode===13;
+    if(water){attrs[0]=R;attrs[3]=arr[i+16];attrs[6]=arr[i+26]}
     if(mode===8||mode===14){let wet=1-rain*.214;red*=wet;green*=wet;blue*=wet}
     if(mode===2){red=R*1.16;green=G*1.16;blue=B*1.16}
     if(mode===5||mode===6){red=mode===5?.09:1;green=mode===5?1:.21;blue=mode===5?.73:.21}
@@ -145,19 +171,35 @@ function Soft3D(canvas,transparent=false){
     let fog=(mode===1||mode===4||mode===13)?0:max(0,min(1,(sqrt(X*X+Y*Y+Z*Z)/e.dist-.26)*1.352));
     fog=min(1,fog*fog*(3-2*fog)*(1+rain*.42));
     let color=pack(red+(hr-red)*fog,green+(hg-green)*fog,blue+(hb-blue)*fog);
+    if(mode===8){
+     const r=red/max(.001,R),g=green/max(.001,G),b=blue/max(.001,B);
+     for(let q=0;q<3;q++){
+      const at=i+10*q;
+      const dx=arr[at]-ex,dy=arr[at+1]-ey,dz=arr[at+2]-ez;
+      const dist=sqrt(dx*dx+dy*dy+dz*dz);
+      let f=max(0,min(1,(dist/e.dist-.255)*1.36));
+      f=min(1,f*f*(3-2*f)*(1+.42*rain)+min(1,dist/e.dist)*rain*.14);
+      attrs[3*q]=r*arr[at+6]*(1-f)+hr*f;
+      attrs[3*q+1]=g*arr[at+7]*(1-f)+hg*f;
+      attrs[3*q+2]=b*arr[at+8]*(1-f)+hb*f;
+     }
+    }
     if(min(a,b,c)>=.065){triangle(r,h,a,s,o,b,t,p,c,color,mode);continue}
     let count=0;
     for(let edge=0;edge<3;edge++){
      let A=edge===0?a:edge===1?b:c,D=edge===0?b:edge===1?c:a;
      let ax=edge===0?r:edge===1?s:t,ay=edge===0?h:edge===1?o:p;
-     if(A>=.065){nx[count]=ax;ny[count]=ay;nz[count++]=A}
+     if(A>=.065){
+      if(water||mode===8)for(let q=0;q<3;q++)clipped[count*3+q]=attrs[edge*3+q];
+      nx[count]=ax;ny[count]=ay;nz[count++]=A}
      if((A>=.065)!==(D>=.065)){
       let ratio=(.065-A)/(D-A);
+      if(water||mode===8)for(let q=0;q<3;q++)clipped[count*3+q]=attrs[edge*3+q]*(1-ratio)+attrs[(edge+1)%3*3+q]*ratio;
       nx[count]=ax+ratio*((edge===0?s:edge===1?t:r)-ax);
       ny[count]=ay+ratio*((edge===0?o:edge===1?p:h)-ay);nz[count++]=.065;
      }
     }
-    for(let n=2;n<count;n++)triangle(nx[0],ny[0],nz[0],nx[n-1],ny[n-1],nz[n-1],nx[n],ny[n],nz[n],color,mode);
+    for(let n=2;n<count;n++)triangle(nx[0],ny[0],nz[0],nx[n-1],ny[n-1],nz[n-1],nx[n],ny[n],nz[n],color,mode,clipped,3*(n-1),3*n);
    }
   }
   if(reuse&&cached){pixels.set(cached.pixels);depth.set(cached.depth)}
