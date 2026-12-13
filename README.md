@@ -4,6 +4,14 @@ Aventura de sobrevivência em primeira e terceira pessoa. Alfa para PC, teclado 
 
 [Jogar no Render](https://avesso-3d.onrender.com) · [Visão de produto e superprompt](SUPERPROMPT.md)
 
+## Alfa 0.2.0
+
+As ferramentas têm movimentos próprios de preparação, contato e retorno. Mantenha o clique pressionado para repetir. Os cortes da espada alternam de direção. Em primeira pessoa, a cena fica livre quando as mãos estão vazias. Use V para ver o viajante, a mochila e o movimento das articulações. A versão preserva o formato anterior dos mundos salvos.
+
+Em **B**, filtre as peças por categoria, gire o modelo na vitrine e veja os materiais que faltam. Escolha **Posicionar peça** e mire no chão. A roda do mouse ou as teclas de 1 a 0 mudam de peça sem fechar o modo de construção. Com o botão direito, volte às ferramentas. O catálogo de fabricação fica em **C**.
+
+Aperte **E** diante do mascate. Escolha uma das quatro ofertas, ajuste o número de lotes e confira os saldos da mochila antes de confirmar. O anfitrião verifica o preço do dia e todos os materiais em uma única operação.
+
 ## Rodar no computador
 
 Use Node.js 22 ou 24. Na pasta do projeto, execute `npm test` para testar e `npm start` para jogar em [localhost:3000](http://localhost:3000). A variável PORT altera a porta. Para hospedar em rede local, abra o endereço do computador anfitrião na mesma rede. Na versão publicada, todos usam o mesmo endereço do Render. O arquivo public/index.html também abre diretamente para jogar solo, com persistência dependente do navegador para URLs locais.

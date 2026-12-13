@@ -1,0 +1,100 @@
+'use strict';
+const test=require('node:test'),assert=require('node:assert/strict');
+const fs=require('node:fs'),vm=require('node:vm'),path=require('node:path');
+const W=require('../public/world'),Sim=require('../public/sim'),M=require('../public/motion');
+const Art=require('../public/models');
+
+test('movimento contínuo com um impacto por uso mesmo pulando quadros',()=>{
+ for(const k of [...W.tools,'fruit','stew']){
+  const state=M.create(),p=W.player();p.tool=W.tools.includes(k)?k:'hand';
+  let fx=[];
+  assert.ok(M.begin(state,k,()=>fx.push('contato'),()=>fx.push('som')));
+  assert.ok(!M.begin(state,k));
+  const curve=M.tracks[state.cycle.track];
+  const near=(curve.hit-.01)*curve.length;
+  M.update(state,p,{},near);
+  assert.deepEqual(fx,['som']);
+  M.update(state,p,{},.087);
+  assert.deepEqual(fx,['som','contato']);
+  M.update(state,p,{},1);
+  assert.deepEqual(fx,['som','contato']);assert.equal(state.cycle,null);
+ }
+ for(let track in M.tracks){
+  const curve=M.tracks[track];
+  for(let [u,...q] of curve.keys){
+   const v=M.sample(track,u);
+   assert.ok(v.every((x,i)=>Math.abs(x-q[i])<1e-6));
+   assert.ok(v.every((x,i)=>Math.abs(x-M.sample(track,u-.000001)[i])<.001));
+  }
+  assert.deepEqual(curve.keys[0].slice(1),curve.keys.at(-1).slice(1));
+ }
+});
+test('espada alterna o corte e reinicia após uma pausa. O rastro permanece finito',()=>{
+ const m=M.create(),p=W.player();p.tool='sword';
+ for(let [track,wait] of [['sword',.59],['reverse',.6],['sword',2],['sword',.6]]){
+  assert.ok(M.begin(m,'sword'));assert.equal(m.cycle.track,track);
+  M.update(m,p,{},.204);
+  const g=new Art.Mesh();M.trail(g,M.pose(m,p,1),1.78);
+  assert.ok(g.a.length>0&&g.a.every(Number.isFinite));M.update(m,p,{},wait);
+ }
+});
+test('trocas em lote são atômicas. Quantidade inválida e preço vencido não debitam',()=>{
+ const s=W.fresh(1154,'Prado'),w=W.make(s.seed),game=Sim(s,w),p=s.p;
+ Object.assign(p,{x:-8,y:w.height(-8,-6),z:-6,pitch:-.15,bag:{wood:16}});
+ assert.equal(game.target(p).k,'shop');
+ const buy=(qty,day=s.day)=>game.act(p,{op:'trade',idx:0,qty,day});
+ for(let invalid of [0,5,-1,1.5,'2',null,100])buy(invalid);
+ buy(3,s.day+1);assert.deepEqual(p.bag,{wood:16});
+ buy(3);assert.deepEqual(p.bag,{wood:4,fruit:9});
+ buy(2);assert.deepEqual(p.bag,{wood:4,fruit:9});
+ buy(1);assert.deepEqual(p.bag,{wood:0,fruit:12});
+});
+function browser(){
+ const events={},elements={},storage={};
+ const ctx={createImageData:(width,height)=>({width,height,data:new Uint8ClampedArray(width*height*4)}),putImageData(f){ctx.last=f}};
+ const el=id=>elements[id]??={style:{},dataset:{},id,clientWidth:800,clientHeight:500,focus(){},
+   getContext:type=>type==='2d'?ctx:null,addEventListener:(type,f)=>events[id+type]=f};
+ const sandbox=vm.createContext({addEventListener(){},setInterval(){},setTimeout(){},clearTimeout(){},requestAnimationFrame(){},
+   localStorage:{getItem:k=>storage[k],setItem:(k,v)=>storage[k]=v},
+   document:{getElementById:el,querySelectorAll:()=>[],addEventListener:(type,f)=>events[type]=f}});
+ sandbox.window=sandbox;
+ const run=s=>vm.runInContext(s,sandbox);
+ const file=f=>fs.readFileSync(path.join(__dirname,'../public',f),'utf8');
+ for(const [,name] of file('index.html').matchAll(/<script src="([^"]+)"/g))run(file(name));
+ el('seed').value=1154;el('title').value='Vale';el('nickname').value='Lua';
+ run("action('new');action('start')");
+ return {run,el,events,ctx};
+}
+test('catálogos, atalhos, encaixe de parede, troca pelo mascate e retorno ao mundo salvo',()=>{
+ const {run,events,el}=browser();
+ const key=code=>events.keydown({code});
+ run('game.p.bag={wood:21,stone:4};game.p.pitch=-.5');
+ key('KeyB');assert.equal(run('section'),'build');
+ run("action('filter:Abrigo');action('select:floor')");
+ assert.match(el('panel').innerHTML,/Posicionar peça/);
+ run("action('place:floor')");key('KeyE');
+ events.viewwheel({deltaY:16,preventDefault(){}});
+ assert.equal(run('game.part'),'wall');key('KeyR');key('KeyE');
+ assert.equal(run('Object.keys(game.s.base).length'),2);
+ key('Digit0');assert.equal(run('game.part'),'beacon');
+ events.viewmousedown({button:2});assert.equal(run('game.part'),'');
+ key('KeyC');assert.equal(run('section'),'craft');
+ run("action('make:pick');back()");assert.equal(run('game.p.tool'),'pick');
+ run("Object.assign(game.p,{x:-8,y:game.w.height(-8,-6),z:-6,pitch:-.15})");
+ key('KeyE');assert.equal(run('section'),'trade');
+ run("action('offer:0');action('max')");assert.equal(run('game.qty'),3);
+ assert.match(el('panel').innerHTML,/Você recebe/);
+ run("action('buy:0');back();home();action('continue')");
+ assert.equal(run('game.p.bag.wood'),3);assert.equal(run('game.p.bag.fruit'),9);
+ assert.equal(run('Object.keys(game.s.base).length'),2);
+});
+test('todas as miniaturas 3D têm fundo transparente e silhueta visível',()=>{
+ const {run,ctx}=browser();
+ run("const tile={canvas:{width:96,height:74,getContext:()=>document.getElementById('view').getContext('2d')}};Object.assign(tile,Soft3D(tile.canvas,true))");
+ for(const k of [...W.build,...W.tools.slice(1),...W.things]){
+  run('Catalog.draw(tile,"'+k+'")');
+  const a=ctx.last.data;
+  let count=0;for(let j=3;j<a.length;j+=4)if(a[j])count++;
+  assert.ok(count>120&&count<.9*96*74,k+' '+count);
+ }
+});

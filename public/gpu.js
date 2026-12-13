@@ -58,7 +58,18 @@ void main(){
  }
  vec3 ambient=mix(vec3(.23,.31,.53),vec3(.64,.711,.801),day)*(.865+n.y*.119);
  vec3 rgb=base*(ambient+light*(.09+max(0.,dot(n,sun))*.739)*sh);
- if(material==2.)rgb=C*1.19;
+ if(material==2.)rgb=C*1.16;
+ if(material==7.||material==9.){
+  vec3 view=normalize(v);
+  float edge=pow(1.-max(0.,dot(n,view)),3.);
+  rgb+=vec3(.92,.65,.35)*edge*(.11+.17*day)+base*vec3(.093,.056,.032)*day;
+  if(material==9.)rgb+=vec3(.93,.89,.79)*pow(max(0.,dot(n,normalize(view+sun))),23.)*.51;
+ }
+ if(material==8.){
+  vec2 tile=floor(P.xz*20.);
+  float grain=fract(52.982*fract(dot(tile,vec2(.06711,.00584))+.00013*tile.x*tile.y));
+  rgb*=1.+(grain-.5)*.094*(1.-smoothstep(4.,14.,ds));
+ }
  if(material==5.||material==6.){
   if(mod(gl_FragCoord.x+gl_FragCoord.y,5.)<1.1)discard;
   rgb=mix(base,material==5.?vec3(.17,1.,.71):vec3(1.,.16,.13),.77);
@@ -141,7 +152,7 @@ function create(canvas){
  const okay=gl.checkFramebufferStatus(FB)===gl.FRAMEBUFFER_COMPLETE;gl.bindFramebuffer(FB,null);
  function upload(a,reuse){
   let b=reuse||{v:gl.createBuffer()};
-  b.n=a.length/10;gl.bindBuffer(AB,b.v);gl.bufferData(AB,new Float32Array(a),reuse?gl.DYNAMIC_DRAW:gl.STATIC_DRAW);return b;
+  b.n=a.length/10;gl.bindBuffer(AB,b.v);gl.bufferData(AB,a instanceof Float32Array?a:new Float32Array(a),reuse?gl.DYNAMIC_DRAW:gl.STATIC_DRAW);return b;
  }
  function dispose(b){gl.deleteBuffer(b.v)}
  let bg=upload([-1,-1,3,-1,-1,3]),moving=upload([]),hands=upload([]);

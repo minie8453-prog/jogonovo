@@ -1,7 +1,7 @@
 'use strict';
 // Rasterizador de reserva para navegadores sem WebGL. Mantém a mesma malha e a perspectiva.
-function Soft3D(canvas){
- const ctx=canvas.getContext('2d',{alpha:false});
+function Soft3D(canvas,transparent=false){
+ const ctx=canvas.getContext('2d',{alpha:transparent});
  if(!ctx)throw Error('O navegador não permite desenhar a cena.');
  const {floor,ceil,abs,min,max,hypot,sin,cos,sqrt}=Math;
  let frame,depth,pixels,width,height,cached=null;
@@ -21,7 +21,11 @@ function Soft3D(canvas){
   let sunZ=vx*lx+vy*ly+vz*lz,sunX=hw+fx*(lx*rx+lz*rz)/sunZ,sunY=hh-fy*(lx*ux+ly*uy+lz*uz)/sunZ;
   const radius=fy*.086;
   const lobby=e.dist===94;
-  if(!lobby||!cached)for(let j=0;j<height;j++){
+  const reuse=!transparent&&(lobby||(cached&&time-cached.time>=0&&time-cached.time<.166&&
+    cached.key===eye.join()+look.join()&&cached.buffers.length===buffers.length&&
+    cached.buffers.every((v,i)=>v===buffers[i])));
+  if(transparent)pixels.fill(0);
+  else if(!reuse||!cached)for(let j=0;j<height;j++){
    let a=sqrt(min(1,max(0,vy+(hh-j)*uy/fy)));
    let r=hr+(day*.11+.04+dusk*.13-hr)*a,g=hg+(.051+.503*day-dusk*.268-hg)*a,b=hb+(.158+.72*day-dusk*.27-hb)*a;
    pixels.fill(pack(r,g,b),j*width,(j+1)*width);
@@ -40,7 +44,7 @@ function Soft3D(canvas){
   }
   // Coordenadas de câmera e recorte no plano próximo. Interpola 1/z na tela.
   const nx=new Float64Array(6),ny=new Float64Array(6),nz=new Float64Array(6);
-  function triangle(x1,y1,z1,x2,y2,z2,x3,y3,z3,color,water){
+  function triangle(x1,y1,z1,x2,y2,z2,x3,y3,z3,color,mode){
    z1=1/z1;z2=1/z2;z3=1/z3;
    x1=hw+x1*z1*fx;y1=hh-y1*z1*fy;
    x2=hw+x2*z2*fx;y2=hh-y2*z2*fy;
@@ -59,10 +63,14 @@ function Soft3D(canvas){
      if(a<-.00001||b<-.00001||a+b>1.00001)continue;
      let d=z1+dz1*a+dz2*b;
      if(d>depth[idx]){
+      if((mode===5||mode===6)&&(x+j)%4===0)continue;
       depth[idx]=d;
-      if(water){
+      if(mode===1){
        let v=sin(j*.51+time+sin(x*.022+time)*1.9)+cos(x*.06+j*.294);
        pixels[idx]=v>1.57?color+0x1c1818:v<-.95?color-0x080804:color;
+      }else if(mode===8&&d>.11){
+       let q=(x*17+j*37+(x*j%17))&7;
+       pixels[idx]=q<2?color+0x030404:q===7?color-0x020404:color;
       }else pixels[idx]=color;
      }
     }
@@ -95,10 +103,20 @@ function Soft3D(canvas){
      let value=fires[f+3],amp=abs(value)/(2.8+1.42*((X+ex-fires[f])**2+(Y+ey-fires[f+1])**2+(Z+ez-fires[f+2])**2));
      red+=(R+.14)*amp*(value>0?1:.069);green+=(G+.14)*amp*(value>0?.47:.75);blue+=(B+.14)*amp*(value>0?.112:1);
     }
+    if(mode===7||mode===9){
+     const len=1/(sqrt(X*X+Y*Y+Z*Z)||1);
+     const edge=1-min(1,abs(normalX*X+normalY*Y+normalZ*Z)*len);
+     let rim=edge*edge*edge*(.09+.17*day);
+     if(mode===9){
+      let lam=front*(normalX*(lx-X*len)+normalY*(ly-Y*len)+normalZ*(lz-Z*len));
+      rim+=max(0,lam*.5)**16*.49;
+     }
+     red+=rim+R*.076*day;green+=rim*.66+G*.047*day;blue+=rim*.41;
+    }
     let fog=mode===1?0:max(0,min(1,(sqrt(X*X+Y*Y+Z*Z)/e.dist-.26)*1.352));
     fog=min(1,fog*fog*(3-2*fog)*(1+rain*.42));
     let color=pack(red+(hr-red)*fog,green+(hg-green)*fog,blue+(hb-blue)*fog);
-    if(min(a,b,c)>=.065){triangle(r,h,a,s,o,b,t,p,c,color,mode===1);continue}
+    if(min(a,b,c)>=.065){triangle(r,h,a,s,o,b,t,p,c,color,mode);continue}
     let count=0;
     for(let edge=0;edge<3;edge++){
      let A=edge===0?a:edge===1?b:c,D=edge===0?b:edge===1?c:a;
@@ -110,13 +128,17 @@ function Soft3D(canvas){
       ny[count]=ay+ratio*((edge===0?o:edge===1?p:h)-ay);nz[count++]=.065;
      }
     }
-    for(let n=2;n<count;n++)triangle(nx[0],ny[0],nz[0],nx[n-1],ny[n-1],nz[n-1],nx[n],ny[n],nz[n],color,mode===1);
+    for(let n=2;n<count;n++)triangle(nx[0],ny[0],nz[0],nx[n-1],ny[n-1],nz[n-1],nx[n],ny[n],nz[n],color,mode);
    }
   }
-  if(lobby&&cached){pixels.set(cached.pixels);depth.set(cached.depth)}
+  if(reuse&&cached){pixels.set(cached.pixels);depth.set(cached.depth)}
   else{
    for(let b of buffers)if(b.show)batch(b.data);
-   if(lobby)cached={pixels:pixels.slice(),depth:depth.slice()};
+   if(!transparent){
+    if(!cached)cached={pixels:pixels.slice(),depth:depth.slice()};
+    else{cached.pixels.set(pixels);cached.depth.set(depth)}
+    cached.time=time;cached.key=eye.join()+look.join();cached.buffers=buffers.slice();
+   }
   }
   batch(actors);
   if(hand.length){depth.fill(0);batch(hand)}

@@ -159,8 +159,13 @@ const Simulation = (s,world,emit=()=>{})=>{
   const t=target(p);
   if(op==='trade'&&t?.k==='shop'&&Number.isInteger(idx)){
    let deal=W.trades(t,s.day)[idx];
-   if(!deal||!enough(p,deal[0]))return say(p,'Faltam materiais.');
-   pay(p,deal[0]);give(p,deal[1],deal[2]);say(p,'Troca feita!','craft');return;
+   const qty=cmd.qty===undefined?1:cmd.qty;
+   if(!deal||!Number.isInteger(qty)||qty<1||qty>99)return;
+   if(cmd.day!==undefined&&cmd.day!==s.day)return say(p,'As ofertas do dia mudaram.');
+   const cost=Object.fromEntries(Object.entries(deal[0]).map(([id,count])=>[id,count*qty]));
+   if(!enough(p,cost))return say(p,'Faltam materiais.');
+   pay(p,cost);give(p,deal[1],deal[2]*qty);
+   say(p,'Troca concluída • +'+(deal[2]*qty)+' '+names[deal[1]],'craft');return;
   }
   if(op==='store'&&t?.k==='chest'&&W.things.includes(k)&&!p.raid){
    const a=cmd.take?t:p,b=cmd.take?p:t;

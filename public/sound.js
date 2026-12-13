@@ -25,7 +25,20 @@ function ForestSound(){
   o.connect(g).connect(vol);o.start(t);o.stop(t+duration+.05);
  }
  function play(name){
-  if(name==='craft'||name==='return')[392,493.88,587,784].forEach((v,i)=>tone(v,v,.56,.103,i*.078));
+  if(typeof name==='string'&&name.startsWith('swish-')){
+   if(!vol)return;
+   let sharp=name==='swish-sword',len=sharp?.185:.231;
+   const a=ac.createBuffer(1,Math.ceil(ac.sampleRate*len),ac.sampleRate),arr=a.getChannelData(0);
+   for(let j=0;j<arr.length;j++)arr[j]=(Math.random()*2-1)*Math.sin(Math.PI*j/arr.length)**2;
+   const src=ac.createBufferSource(),filter=ac.createBiquadFilter(),g=ac.createGain();
+   src.buffer=a;filter.type='bandpass';filter.frequency.value=sharp?3200:1420;
+   filter.frequency.exponentialRampToValueAtTime(260,ac.currentTime+len);g.gain.value=sharp?.257:.184;
+   src.connect(filter).connect(g).connect(vol);src.start();return;
+  }
+  if(name==='mineral'){tone(1440,1089,.165,.081,0,'triangle');tone(2713,2622,.31,.043,.016)}
+  else if(name==='wood'){tone(169,69,.141,.21,0,'triangle');tone(422,121,.089,.106,.024,'triangle')}
+  else if(name==='pulse')tone(721,93,.15,.143,0,'triangle');
+  else if(name==='craft'||name==='return')[392,493.88,587,784].forEach((v,i)=>tone(v,v,.56,.103,i*.078));
   else if(name==='hurt')tone(146,38,.36,.185,0,'triangle');
   else if(name==='hit'||name==='harvest'){tone(227,37,.183,.27,0,'triangle');if(name==='harvest')tone(728,984,.23,.075,.067)}
   else if(name==='miss')tone(342,48,.16,.072);
