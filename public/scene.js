@@ -1,6 +1,7 @@
 'use strict';
 function Scene(canvas){
  const Motion=typeof module!=='undefined'?require('./motion.js'):globalThis.AvessoMotion;
+ const Atlas=typeof module!=='undefined'?require('./atlasart'):AtlasArt;
  const gpu=GPU.create(canvas);
  const {hash,clamp,mix,distance,SIZE}=World;
  const {Mesh,tint,blend,add,mul,unit,cross}=Art;
@@ -72,7 +73,7 @@ function Scene(canvas){
   }
  }
  function strata(g,w,face,soil){
-  const verts=face.map(([x,y,z])=>[x,y,z,w.depth(x,z)]);
+  const verts=face[0].length===4?face:face.map(([x,y,z])=>[x,y,z,w.amount(x,z)]);
   const point=verts.reduce((p,q)=>p[3]>q[3]?p:q);
   if(!point[3])return false;
   let rest=verts;
@@ -80,16 +81,16 @@ function Scene(canvas){
   const draw=(poly,col)=>{
    for(let i=2;i<poly.length;i++)g.tri(poly[0],poly[i-1],poly[i],col,14);
   };
-  for(let h=0;h<=point[3]&&rest.length>=3;h++){
+  for(let h=0;h<=Math.ceil(point[3])&&rest.length>=3;h++){
    if(h+.5<low)continue;
    const l=w.layer(point[0],point[2],h);
    const poly=clip(rest,h+.5,true,3);
    if(poly.length>=3){
     const c=h===0?soil:tint(l.col,(h%2?.99:.905)*(1-.012*h));
     draw(poly,c);
-    if(['iron','glass','copper'].includes(l.mat)){
+    if(['iron','glass','copper','diamond'].includes(l.mat)){
      const mul=clip(clip(poly,h-.08,false,3),h+.143,true,3);
-     const color={glass:0x70c6c0,iron:0xb4b6be,copper:0xc77a51}[l.mat];
+     const color={diamond:0x7deafe,glass:0x70c6c0,iron:0xb4b6be,copper:0xc77a51}[l.mat];
      draw(mul.map(([x,y,z,d])=>[x,y+.016,z,d]),color);
     }
    }
@@ -97,24 +98,44 @@ function Scene(canvas){
   }
   return true;
  }
- function terrain(w,cx,cz,s,detail){
+ function terrain(w,cx,cz,s,detail,viewer,low){
   const g=region.reset(),X=cx*SIZE,Z=cz*SIZE;
   const surfaces=Array.from({length:13},(_,i)=>Array.from({length:13},(_,j)=>{
-   const x=X+i*2,z=Z+j*2,h=w.elev(x,z),t=w.biome(x,z),bed=w.natural(x,z);
+   const x=X+i*2,z=Z+j*2,h=w.plane(x,z),t=w.biome(x,z),bed=w.natural(x,z);
    const l=World.noise(x/8,z/8,w.seed)*.73+World.noise(x/2.8,z/2.8,w.seed+19)*.27;
    let c=blend(palette[t],[0x9d925d,0x807849,0x7e8176,0xccac7d,0x6c7656][t],l);
    const rock=World.noise(x/13,z/13,w.seed+431);
-   if(rock>.574)c=blend(c,t===3?0x977655:0x797467,clamp((rock-.574)*3.49,0,.95));
+   if(w.rocky(x,z))c=blend(c,t===3?0x986b50:0x7b7770,.88);
+   if(w.land.precinct(x,z,15)){
+    const v=w.land.precinct(x,z),dx=abs(v.x-x),dz=abs(v.z-z);
+    if(dx<2.2||dz<2.3||dx<9&&dz<7)c=blend(c,0x9e825e,.81);
+    else c=blend(c,0x6d7550,.64);
+   }
    let rough=World.noise(x/3.72,z/3.72,w.seed+234);
    if(rough>.619)c=blend(c,t===3?0xb58661:0x917551,(rough-.619)*1.84);
    if(bed<.86)c=blend(c,bed<.084?0x6a7163:0xc9af80,clamp(1.32-bed*1.54,0,1));
-   if(bed>10&&t===2)c=blend(c,0xd1d5ca,clamp((bed-10)*.54,0,1));
+   if(bed>22||bed>10&&t===2)c=blend(c,0xd1d5ca,clamp((bed-10)*.54,0,1));
    return {p:[x,h,z],q:[x,bed,z],c:tint(c,.834+.291*l),dug:w.depth(x,z)>0,bed};
   }));
   for(let i=0;i<12;i++)for(let j=0;j<12;j++){
    const a=surfaces[i][j],b=surfaces[i+1][j],c=surfaces[i+1][j+1],d=surfaces[i][j+1],x=a.p[0]+1,z=a.p[2]+1;
    const y=(a.p[1]+c.p[1])/2,r=hash(x,z,381+w.seed),t=w.biome(x,z);
    const col=blend(a.c,c.c,.5),cut=a.dug||b.dug||c.dug||d.dug;
+   if(w.fine(x,z)){
+    // Somente a área alterada usa a malha fina de colisão.
+    const patch=Array.from({length:11},(_,u)=>Array.from({length:11},(_,v)=>{
+     const X=x-1+u/5,Z=z-1+v/5;
+     return [X,w.elev(X,Z),Z,w.amount(X,Z)];
+    }));
+    for(let u=0;u<10;u++)for(let v=0;v<10;v++){
+     const A=patch[u][v],B=patch[u+1][v],C=patch[u+1][v+1],D=patch[u][v+1];
+     for(const tri of [[A,C,B],[A,D,C]]){
+      if(!strata(g,w,tri,col))g.tri(...tri,col,8);
+     }
+    }
+    for(const tri of [[a,c,b],[a,d,c]])if(tri.some(q=>q.bed<.027))waterFace(g,tri.map(q=>q.q));
+    continue;
+   }
    for(const tri of [[a,c,b],[a,d,c]]){
     if(!cut||!strata(g,w,tri.map(v=>v.p),col)){
      g.tri(tri[0].p,tri[1].p,tri[2].p,col,8);
@@ -122,7 +143,7 @@ function Scene(canvas){
     }
     if(tri.some(v=>v.bed<.027))waterFace(g,tri.map(v=>v.q));
    }
-   if(cut||!detail||y<.042||s.base['g'+World.key(Math.round(x/3),Math.round(z/3))])continue;
+   if(cut||w.land.precinct(x,z,14)||!detail||y<.042||s.base['g'+World.key(Math.round(x/3),Math.round(z/3))])continue;
    const green=tint(col,.757+r*.237);
    if(t===3||y<.67){
     if(r<.254)g.gem(x,y+.014,z,.163,.081,.118,t===3?0x976545:0x7d7163,0,5);
@@ -169,10 +190,11 @@ function Scene(canvas){
   };
   for(let n of w.chunk(cx,cz)){
    if(s.cut[n.id])continue;
+   if(Atlas.landmark(g,n,detail))continue;
    if(detail){
     const r=({shop:1.83,tree:1.68,bush:1.08,twig:.53,pebble:.489,crystal:.86})[n.k]||1.14;
-    if(!w.depth(Math.round(n.x/2)*2,Math.round(n.z/2)*2))shade(g,n.x,n.z,r,w.height,groundColor);
-    Art.node(g,n);
+    if(!w.fine(n.x,n.z)&&!w.depth(Math.round(n.x/2)*2,Math.round(n.z/2)*2))shade(g,n.x,n.z,r,w.height,groundColor);
+    Art.node(g,n,n.k==='tree'&&distance(n,viewer)>(low?13:22)?'mid':true);
    }else if(n.k==='tree')Art.node(g,n,false);
   }
   return gpu.upload(g.a);
@@ -264,10 +286,10 @@ function Scene(canvas){
     for(let a=.25;a<4.6;a+=.25){
      let x=p.x-dx*a+cos(yaw)*a*.26,z=p.z-dz*a+sin(yaw)*a*.26,y=p.y+1.55-a*sin(pitch)+a*.222;
      let blocked=false;
-     w.near(x,z,2.65,n=>{
+     w.near(x,z,3.65,n=>{
       if(s.cut[n.id])return;
       const h=y-n.y,d=hypot(n.x-x,n.z-z);
-      if(n.k==='tree'&&h<7&&d<(h>1.8?2.5:.48)||n.k==='shop'&&d<1.7&&h<3)blocked=true;
+      if(n.k==='cottage'&&d<3.6&&h<5.7||n.k==='tree'&&h<7&&d<(h>1.8?2.5:.48)||n.k==='shop'&&d<1.7&&h<3)blocked=true;
      });
      if(blocked||w.height(x,z)+.32>y||game.sim.ground(x,z)>y||Object.values(s.base).some(b=>(b.k==='wall'||b.k==='window'||b.k==='roof'||b.k==='door'&&!b.open)&&hypot(b.x-x,b.z-z)<1.53&&b.y+b.h>y))break;
      eye=[x,y,z];armLength=a;
@@ -290,10 +312,11 @@ function Scene(canvas){
    let budget=chunks.size?2:5;
    for(let {i,j,id,d,show,detail} of todo.sort((a,b)=>a.d-b.d)){
     let b=chunks.get(id);
-    if((!b||b.stamp!==w.stamp(i,j)||b.detail!==detail&&abs(d-(low?34:49))>3)&&(d<22||budget>0)){
+    const refreshTrees=b&&detail&&b.detail&&d<33&&hypot(b.focusX-p.x,b.focusZ-p.z)>(low?10:16);
+    if((!b||refreshTrees||b.stamp!==w.stamp(i,j)||b.detail!==detail&&abs(d-(low?34:49))>3)&&(d<22||budget>0)){
      if(b)gpu.dispose(b);budget--;
-     b=terrain(w,i,j,s,detail);
-     Object.assign(b,{i,j,detail,stamp:w.stamp(i,j),mask:w.chunk(i,j).filter(n=>s.cut[n.id]).map(n=>n.id).join('/')});chunks.set(id,b);
+     b=terrain(w,i,j,s,detail,p,low);
+     Object.assign(b,{i,j,detail,focusX:p.x,focusZ:p.z,stamp:w.stamp(i,j),mask:w.chunk(i,j).filter(n=>s.cut[n.id]).map(n=>n.id).join('/')});chunks.set(id,b);
     }
     if(b){b.near=d<42;b.show=show;buffers.push(b)}
    }
@@ -337,16 +360,13 @@ function Scene(canvas){
      const col=good?0xdac899:0xc7805b;
      dyn.place();
      for(let i=0;i<16;i++){
-      const pt=a=>{const x=hit.gx+.46*sin(a),z=hit.gz+.46*cos(a);return [x,w.height(x,z)+.041,z]};
+      const pt=a=>{const x=hit.gx+.524*sin(a),z=hit.gz+.524*cos(a);return [x,w.height(x,z)+.041,z]};
       dyn.log(pt(i*TAU/16),pt((i+.71)*TAU/16),.012,.01,col,4,2);
      }
     }
    }
-   for(let m of game.mobs){
-    dyn.place(m.x,m.y+.22+.123*sin(t*4),m.z,Math.atan2(p.x-m.x,m.z-p.z));
-    Art.fiapo(dyn,t,m.flash>0);
-    if(m.frost)for(let i=0;i<7;i++)dyn.gem(.58*sin(i),.31+.147*cos(t*3+i),.58*cos(i),.093,.353,.096,0xa2dede,2,4);
-   }
+   for(let m of game.mobs)Atlas.beast(dyn,m,p,t);
+   Atlas.spells(dyn,game,t,fires);
    for(let v of [third?p:null,game.other])if(v&&distance(p,v)<72){
     if(!v.swim&&v.y-w.height(v.x,v.z)<.1)shade(dyn,v.x,v.z,.59,w.height,palette[w.biome(v.x,v.z)]);
     dyn.place(v.x,v.y,v.z,v.yaw);
@@ -395,11 +415,14 @@ function Scene(canvas){
   const f=lobby?min(1.68,ratio*1.08):1.32;
   if(!lobby&&!third){
    const q=Motion.pose(game.motion,p,t);
+   if(game.snack&&q.k==='hand'&&!game.motion?.cycle&&World.food(p)){
+    q.k=World.food(p);q.xyz=[.406,-.33,-.791];q.rot=[0,-.18,-.22];
+   }
    arm.origin=eye;arm.axes=[right,up,mul(look,-1)];
    q.xyz[0]*=min(1,ratio/1.38);
    if(!p.swim&&!game.part&&q.k!=='hand'){
     if(!opt.low)Motion.trail(arm,q,ratio);
-    Art.implement(arm,q.k,q.xyz,q.rot,q.k==='sword'?.84:1,t);
+    Art.implement(arm,q.k,q.xyz,q.rot,q.k==='sword'?.84:1,t,q);
    }
   }
   while(fires.length<16)fires.push(0,0,0,0);

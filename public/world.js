@@ -1,7 +1,7 @@
 'use strict';
-// O plano XZ mede metros. O terreno é amostrado numa malha de 2 m.
+// O plano XZ mede metros. Malha base de 2 m com refinamento local de 20 cm.
 const World = (()=>{
-const {floor,round,sin,cos,abs,min,max,hypot,PI,imul}=Math;
+const {floor,round,sin,cos,abs,min,max,hypot,PI,imul,sqrt}=Math;
 const clamp=(x,a,b)=>min(b,max(a,x)), mix=(a,b,t)=>a+(b-a)*t, ease=t=>t*t*(3-2*t);
 function hash(x,z,s=0){
  let n=imul(x,1597334677)^imul(z,3812015801)^imul(s,1103515245);
@@ -13,10 +13,10 @@ function noise(x,z,s){
  return mix(mix(hash(i,j,s),hash(i+1,j,s),a),mix(hash(i,j+1,s),hash(i+1,j+1,s),a),b);
 }
 const biomes=['Prado do Mel','Mata dos Ipês','Serra Azul','Dunas de Cobre','Brejo de Vidro'];
-const names={shovel:'Pá',hammer:'Marreta sísmica',staff:'Cajado de geada',jam:'Compota',window:'Janela',soil:'Terra',sand:'Areia',clay:'Argila',ground:'Solo',wood:'Madeira',stone:'Pedra',fruit:'Fruta',iron:'Ferro',copper:'Cobre',glass:'Vidro de lua',fiber:'Fibra',
+const names={diamond:'Diamante',smith:'Ivo, o ferreiro',sage:'Lia, a escriba',cottage:'Casa da vila',sign:'Marco da vila',well:'Poço',shovel:'Pá',hammer:'Marreta sísmica',staff:'Cajado astral',jam:'Compota',window:'Janela',soil:'Terra',sand:'Areia',clay:'Argila',ground:'Solo',wood:'Madeira',stone:'Pedra',fruit:'Fruta',iron:'Ferro',copper:'Cobre',glass:'Vidro de lua',fiber:'Fibra',
  hand:'Mãos',axe:'Machado',pick:'Picareta',sword:'Espada solar',torch:'Tocha',stew:'Sopa',fire:'Fogueira',floor:'Piso',wall:'Parede',door:'Porta',roof:'Telhado',bridge:'Ponte',bench:'Bancada',chest:'Baú',gate:'Tear',beacon:'Farol',
  tree:'Árvore',rock:'Rocha',bush:'Framboeseira',ore:'Veio de ferro',copperRock:'Cobre nativo',crystal:'Cristal lunar',shop:'Mascate',twig:'Galho',pebble:'Pedra solta',mob:'Fiapo',visitor:'Viajante'};
-const things=['wood','stone','fruit','fiber','iron','copper','glass','soil','sand','clay','stew','jam'];
+const things=['diamond','wood','stone','fruit','fiber','iron','copper','glass','soil','sand','clay','stew','jam'];
 const tools=['hand','axe','pick','sword','torch','shovel','hammer','staff'];
 const recipes={
  shovel:{wood:2,stone:1},hammer:{wood:2,iron:3,copper:2},staff:{wood:3,glass:2,copper:1},jam:{fruit:3,clay:1},window:{wood:1,fiber:1},
@@ -28,10 +28,10 @@ const build=['fire','floor','wall','door','roof','bridge','bench','chest','gate'
 const advanced=['sword','staff','hammer','window','bridge','chest','gate','beacon','jam'];
 const foods=['stew','jam','fruit'];
 const food=p=>foods.find(k=>p.bag[k]>0);
-const info={
+const info={diamond:'Abaixo de 6 metros. Mais frequente na Serra Azul. Leve ao ferreiro da vila.',
  shovel:'Escava solo macio. Use Q para devolver terra ao buraco.',
  hammer:'Rompe até duas camadas de rocha por golpe. Dano 28.',
- staff:'Congela o movimento dos Fiapos por um instante. Dano 24.',
+ staff:'Segure o clique para lançar. Pulso causa 86,4 de dano. Use Z para mudar de feitiço.',
  jam:'Cozinhe junto à fogueira. Restaura 45 de fome e todo o fôlego.',
  window:'Mire em uma parede pronta. O recorte mantém o suporte do telhado.',
  soil:'Use a pá e pressione Q para preencher uma escavação.',
@@ -51,11 +51,13 @@ const info={
 const key=(x,z)=>x+','+z;
 const distance=(a,b)=>hypot(a.x-b.x,a.z-b.z);
 const SIZE=24;
-function make(seed){
+function make(seed,protectedAreas=[]){
+ const makeFrontier=typeof Frontier==='undefined'?require('./frontier'):Frontier;
+ const land=makeFrontier(seed,{hash,noise,clamp,mix,key,ease},protectedAreas);
  const cache=new Map();
  function river(x,z){
   const shift=16+7*sin(z*.048)+16*(noise(1,z/54,seed+14)-noise(1,0,seed+14));
-  return abs(x-shift-136*round((x-shift)/136))-(3.3+noise(z/44,2,seed)*2.8);
+  return min(land.shore(x,z),abs(x-shift-136*round((x-shift)/136))-(3.3+noise(z/44,2,seed)*2.8));
  }
  function biome(x,z){
   const d=hypot(x,z);
@@ -78,7 +80,9 @@ function make(seed){
   const d=hypot(x,z),r=river(x,z);
   const a=noise(x/38,z/38,seed+3),b=noise(x/11,z/11,seed+6);
   const h=mix(1.4,1.4+a*a*11+(b-.45)*1.9+max(0,noise(x/80,z/80,seed+9)-.5)*25,ease(clamp((d-7)/38,0,1)));
-  return r<0?max(-2.2,r*.55):min(h,.29*r+max(0,r-5)*.19);
+  const hill=land.mountain(x,z);
+  const level=r<0?max(-3.5,r*.55):min(h+hill,.29*r+max(0,r-5)*.19+hill*ease(clamp((r-3)/19,0,1)));
+  return land.shape(x,z,level);
  }
  // Só os vértices modificados entram no arquivo do mundo.
  // Cada par registra profundidade atual e a maior já extraída, em passos de 50 cm.
@@ -91,10 +95,57 @@ function make(seed){
     const id=key(i,j);cache.delete(id);dirty.set(id,epoch);
    }
  };
- const depth=(x,z)=>holes[key(x,z)]?.[0]||0;
+ // A marca mantém as coordenadas da mira, em milímetros. Os baldes de 2 m só aceleram a busca.
+ const brushes=new Map();
+ const cell=(x,z)=>key(floor(x/2),floor(z/2));
+ function indexStroke(id){
+  const [x,z]=id.split(',').map(Number);
+  for(let i=floor((x-.97)/2);i<=floor((x+.97)/2);i++)
+   for(let j=floor((z-.97)/2);j<=floor((z+.97)/2);j++){
+    const k=key(i,j);
+    if(!brushes.has(k))brushes.set(k,[]);
+    brushes.get(k).push({x,z,id});
+   }
+ }
+ const fine=(x,z)=>brushes.size>0&&brushes.has(cell(x,z));
+ function displaced(x,z,peak=0){
+  const list=brushes.get(cell(x,z));
+  let amount=0;
+  if(list)for(const p of list){
+   const d=(p.x-x)**2+(p.z-z)**2;
+   if(d>=.9216)continue;
+   const f=clamp((sqrt(d)-.32)/.64,0,1);
+   amount+=holes[p.id][peak]*(1-ease(f));
+  }
+  return amount;
+ }
+ const coarse=(x,z,peak=0)=>holes[key(x,z)]?.[peak]||0;
+ function oldDepth(x,z,peak=0){
+  const i=floor(x/2)*2,j=floor(z/2)*2,a=(x-i)/2,b=(z-j)/2;
+  return coarse(i,j,peak)*(1-max(a,b))+coarse(i+2,j+2,peak)*min(a,b)+coarse(a>b?i+2:i,a>b?j:j+2,peak)*abs(a-b);
+ }
+ function amount(x,z,peak=0){
+  return min(24,oldDepth(x,z,peak)+(brushes.size?displaced(x,z,peak):0));
+ }
+ const depth=(x,z)=>round(amount(x,z));
+ function scoop(x,z,fill=false){
+  if(fill){
+   const best=brushes.get(cell(x,z))?.filter(p=>holes[p.id][0]&&hypot(x-p.x,z-p.z)<.96)
+    .sort((a,b)=>hypot(a.x-x,a.z-z)-hypot(b.x-x,b.z-z))[0];
+   if(best){holes[best.id][0]--;mark(best.x,best.z);return true}
+   const a=round(x/2)*2,b=round(z/2)*2;
+   if(!coarse(a,b))return false;
+   edit(a,b,-1);return true;
+  }
+  const id=key(x.toFixed(3),z.toFixed(3));
+  if(!holes[id]){holes[id]=[0,0];indexStroke(id)}
+  const pair=holes[id];pair[0]=min(24,pair[0]+1);pair[1]=max(pair[0],pair[1]);
+  mark(x,z);return true;
+ }
+
  function elev(x,z){
   const id=key(x,z);
-  return min(natural(x,z)-(holes[id]?.[0]||0)*.5,grades.get(id)??Infinity);
+  return min(natural(x,z)-coarse(x,z)*.5,grades.get(id)??Infinity);
  }
  function edit(x,z,steps){
   const id=key(x,z),record=holes[id]||[0,0];
@@ -106,7 +157,8 @@ function make(seed){
    for(const id of new Set([...Object.keys(holes),...Object.keys(soil)])){
     if(String(soil[id])!==String(holes[id]))mark(...id.split(',').map(Number));
    }
-   holes=soil;
+   holes=soil;brushes.clear();
+   for(const id of Object.keys(soil))if(id.includes('.'))indexStroke(id);
   }
   // O corte de um talude é reversível. Não converte a encosta em minério grátis.
   let next=new Map();
@@ -123,10 +175,12 @@ function make(seed){
   grades=next;
  }
  function layer(x,z,d=depth(x,z)){
+  const fill=d<round(amount(x,z,1))&&d>=depth(x,z);
+  x=round(x/2)*2;z=round(z/2)*2;
   const b=biome(x,z),q=hash(x,z,seed+313),sand=b===3||river(x,z)<1.32;
   const crust=(b===2?1:b===4?4:3)+floor(q*2);
   let mat,kind,label,col;
-  const fill=d<(holes[key(x,z)]?.[1]||0);
+
   if(d===24)return {k:'ground',d,kind:'bed',col:0x3b3c40,label:'Rocha matriz'};
   if(fill||d<crust){
    kind='soft';
@@ -140,8 +194,9 @@ function make(seed){
     const r=hash(floor(x/6),floor(z/6),seed+band);
     mat=(d>12||b===4&&d>=7)&&r<.36?'glass':r<(b===3?.84:b===2?.19:.51)?'copper':'iron';
    }
+   if(d>=12&&d<=22&&hash(floor(x/4),floor(z/4),seed+6567+floor(d/3))<(b===2?.128:.057))mat='diamond';
    label=mat==='stone'?(d>=14?'Basalto':b===3?'Arenito':b===2?'Granito':'Ardósia'):'Veio de '+names[mat].toLowerCase();
-   col=d>=14?0x434448:b===3?0x956b50:b===2?0x727982:0x656466;
+   col=mat==='diamond'?0x64c2d0:d>=14?0x434448:b===3?0x956b50:b===2?0x727982:0x656466;
   }
   return {k:'ground',d,kind,label,col,mat,fill};
  }
@@ -149,16 +204,16 @@ function make(seed){
  function groundRay(p,reach=5.6){
   const dx=sin(p.yaw),dz=-cos(p.yaw),slope=Math.tan(p.pitch);
   let x,z,y,h;
-  for(let d=.1;d<=reach;d+=.12){
+  for(let d=.035;d<=reach;d+=.065){
    x=p.x+dx*d;z=p.z+dz*d;y=p.y+1.55+slope*d;h=height(x,z);
    if(y<=h){
-    let lo=d-.12,hi=d;
-    for(let j=0;j<5;j++){
+    let lo=max(0,d-.065),hi=d;
+    for(let j=0;j<9;j++){
      const m=(lo+hi)*.5;
      if(p.y+1.55+slope*m>height(p.x+dx*m,p.z+dz*m))lo=m;else hi=m;
     }
     x=p.x+hi*dx;z=p.z+hi*dz;y=height(x,z);
-    const gx=round(x/2)*2,gz=round(z/2)*2;
+    const gx=+x.toFixed(3),gz=+z.toFixed(3);
     return {x,y,z,gx,gz,id:key(gx,gz),dist:hi,...layer(gx,gz)};
    }
    if(y>p.y+6)break;
@@ -166,20 +221,34 @@ function make(seed){
   return null;
  }
  // Exatamente os mesmos dois triângulos usados pelo renderizador.
- function height(x,z){
+ function plane(x,z){
   const i=floor(x/2)*2,j=floor(z/2)*2,u=(x-i)/2,v=(z-j)/2;
   const a=elev(i,j),b=elev(i+2,j+2);
   return u>v?a+(b-a)*v+(elev(i+2,j)-a)*(u-v):a+(b-a)*u+(elev(i,j+2)-a)*(v-u);
+ }
+ function surfacePoint(x,z){
+  const y=plane(x,z);
+  if(!brushes.size)return y;
+  return y-.5*min(24-oldDepth(x,z),displaced(x,z));
+ }
+ function height(x,z){
+  if(!fine(x,z))return plane(x,z);
+  const i=floor(x*5),j=floor(z*5),u=x*5-i,v=z*5-j;
+  return surfacePoint(i/5,j/5)*(1-max(u,v))+surfacePoint((i+1)/5,(j+1)/5)*min(u,v)+surfacePoint((u>v?i+1:i)/5,(u>v?j:j+1)/5)*abs(u-v);
+ }
+ function rocky(x,z){
+  const b=biome(x,z);
+  return natural(x,z)>11.5||noise(x/13,z/13,seed+431)>(b===2?.557:b===3?.68:.795);
  }
  function chunk(cx,cz){
   let id=key(cx,cz);
   if(cache.has(id))return cache.get(id);
   let nodes=[];
-  function add(k,x,z){
+  function add(k,x,z,extra={}){
    const y=height(x,z),b=biome(x,z),r=hash(round(x*10),round(z*10),seed);
    if(natural(x,z)<-.04)return;
-   const h=({tree:4.4,shop:2.8,bush:1,twig:.22,pebble:.36,crystal:1.65})[k]||1.15;
-   nodes.push({k,x,y,z,b,r,h,id:key(round(x*10),round(z*10))});
+   const h=({cottage:5.45,sign:2.6,smith:2.1,sage:2.1,well:2.7,tree:4.4,shop:2.8,bush:1,twig:.22,pebble:.36,crystal:1.65})[k]||1.15;
+   nodes.push({k,x,y,z,b,r,h,...extra,id:key(round(x*10),round(z*10))});
   }
   // Um candidato por distrito. O centro fica longe das bordas para evitar barracas vizinhas.
   const district=(i,j)=>{
@@ -189,26 +258,28 @@ function make(seed){
    if(river(x,z)<4)x+=15;
    return natural(x,z)>.6?[x,z]:null;
   };
+  land.buildings(cx*SIZE,cz*SIZE,add);
   const stall=district(round((cx*SIZE+12)/144),round((cz*SIZE+12)/144));
-  if(stall&&floor(stall[0]/SIZE)===cx&&floor(stall[1]/SIZE)===cz)add('shop',...stall);
+  if(stall&&!land.precinct(...stall,44)&&floor(stall[0]/SIZE)===cx&&floor(stall[1]/SIZE)===cz)add('shop',...stall);
   for(let i=0;i<8;i++)for(let j=0;j<8;j++){
    let gx=cx*8+i,gz=cz*8+j,x=3*gx+.38+2.24*hash(gx,gz,seed+7),z=3*gz+.38+2.24*hash(gx,gz,seed+8);
-   if(hypot(x,z)<11||stall&&hypot(x-stall[0],z-stall[1])<4.6)continue;
+   if(hypot(x,z)<11||land.precinct(x,z)||stall&&hypot(x-stall[0],z-stall[1])<4.6)continue;
    const b=biome(x,z),a=hash(gx,gz,seed+32),r=river(x,z);
    const grove=noise(x/16,z/16,seed+752),rock=noise(x/13,z/13,seed+431);
    const growth=clamp((grove-.285)*1.32,0,.82)*[.79,1,.74,.32,.71][b];
-   const outcrop=rock>(b===2?.56:.67)||natural(x,z)>10;
+   const outcrop=rocky(x,z),green=b===0||b===1||b===4;
    if(r<.83)continue;
    let k;
-   if(outcrop&&a<.254){
+   const patch=noise(x/8,z/8,seed+562);
+   if(outcrop&&a<(patch>.66?.335:.088)){
     const rich=hash(gx,gz,seed+352);
-    k=rich<(b===2||b===3?.22:.08)?(b===3||b!==2&&rich<.036?'copperRock':'ore'):'rock';
-   }else if(b===4&&r<5.1&&a>.939&&rock>.47||a>.991&&rock>.66)k='crystal';
+    k=patch>.66&&rich<(green?.105:.345)?(b===3||b!==2&&rich<.048?'copperRock':'ore'):'rock';
+   }else if(b===4&&r<4&&a>.989&&rock>.546||a>.998&&outcrop)k='crystal';
    else if(a<growth&&r>1.9)k='tree';
    else if(a>.822&&a<.876&&grove>.417&&b!==3)k='bush';
    else if(a>.889&&a<.929&&grove>.523)k='twig';
    else if(a>.944&&a<.988&&(r<3.4||rock>.5))k='pebble';
-   else if(!outcrop&&rock>.565&&a<.062)k='rock';
+   else if(!outcrop&&rock>.625&&a<.018)k='rock';
    if(k)add(k,x,z);
   }
   const start=[['twig',-.07,-2.34],['pebble',1.1,-2.45],['tree',-2.8,-4.6],['tree',4.6,-5.3],['rock',2.8,-3.5],['bush',-2.8,-1.3],['twig',-4,1],['pebble',2.45,1.82],['pebble',-1.72,-3.03],['tree',1.3,5],['tree',-5,5],['rock',-2.6,3.8],['ore',-5.5,-5.4],['crystal',8,-4.8],['tree',6,1.7],['bush',4,3]];
@@ -222,16 +293,17 @@ function make(seed){
    for(let j=floor((z-r)/SIZE);j<=floor((z+r)/SIZE);j++)
     for(let n of chunk(i,j))if((x-n.x)**2+(z-n.z)**2<=r*r)fn(n);
  }
- return {seed,biome,river,elev,height,chunk,near,cache,apply,edit,depth,natural,layer,wet,groundRay,stamp:(x,z)=>dirty.get(key(x,z))||0};
+ return {seed,land,rocky,biome,river,elev:surfacePoint,plane,height,fine,amount,scoop,chunk,near,cache,apply,edit,depth,natural,layer,wet,groundRay,stamp:(x,z)=>dirty.get(key(x,z))||0};
 }
 function player(name='Nico',color=0){
  return {name,color,x:0,y:1.4,z:0,yaw:0,pitch:-.415,vy:0,hp:100,food:90,energy:100,xp:0,bag:{fruit:2},tool:'hand',seen:[0],home:[0,0],walk:0,cd:0,immune:4,swim:false};
 }
+const validAreas=a=>a==null||Array.isArray(a)&&a.every(pt=>Array.isArray(pt)&&pt.length===2&&pt.every(Number.isFinite));
 function validSoil(obj){
- return !obj||typeof obj==='object'&&!Array.isArray(obj)&&Object.entries(obj).every(([id,q])=>/^-?\d+,-?\d+$/.test(id)&&Array.isArray(q)&&q.length===2&&q[0]<=q[1]&&q.every(v=>Number.isInteger(v)&&v>=0&&v<=24));
+ return !obj||typeof obj==='object'&&!Array.isArray(obj)&&Object.entries(obj).every(([id,q])=>/^(?:-?\d+,-?\d+|-?\d+\.\d{3},-?\d+\.\d{3})$/.test(id)&&Array.isArray(q)&&q.length===2&&q[0]<=q[1]&&q.every(v=>Number.isInteger(v)&&v>=0&&v<=24));
 }
 function fresh(seed,title,name,color){
- return {seed,title,p:player(name,color),cut:{},soil:{},base:{},time:210,rain:0,weather:85+hash(seed,12)*165,day:1};
+ return {seed,title,protectedAreas:[],p:player(name,color),cut:{},soil:{},base:{},time:210,rain:0,weather:85+hash(seed,12)*165,day:1};
 }
 const enough=(p,cost)=>Object.entries(cost).every(([k,v])=>(p.bag[k]||0)>=v);
 function pay(p,cost){for(let k in cost)p.bag[k]-=cost[k]}
@@ -241,6 +313,6 @@ function trades(n,day){
  const choose=floor(hash(round(n.x),round(n.z),day)*4);
  return [[{wood:4},'fruit',3],[{stone:4},'iron',2],[{wood:6},'glass',1],[{iron:1},'copper',2],[{fiber:2},'stone',5],[{fruit:3},'glass',2],[{copper:1},'stew',2]].filter((_,i)=>i<3||i===3+choose);
 }
-return {clamp,hash,noise,mix,key,distance,biomes,names,things,tools,recipes,build,info,advanced,foods,food,validSoil,SIZE,make,player,fresh,enough,pay,give,level,trades};
+return {validAreas,clamp,hash,noise,mix,key,distance,biomes,names,things,tools,recipes,build,info,advanced,foods,food,validSoil,SIZE,make,player,fresh,enough,pay,give,level,trades};
 })();
 if(typeof module!=='undefined')module.exports=World;

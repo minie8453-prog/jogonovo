@@ -141,6 +141,7 @@ function Planning(s,w,W,players,need){
     if(nearBox(box,o.x,o.z,({shop:1.55,tree:.38,bush:.62,crystal:.49})[o.k]||.81))why='Limpe a área antes de construir.';
    });
   }
+  if(w.land.precinct(n.x,n.z,18))why='Construa fora da praça da vila.';
   if(distance(n,p)>7.65)why='Chegue mais perto.';
   if(!why)why=need(p,k);
   return {n,why,tip};

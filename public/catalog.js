@@ -8,6 +8,10 @@ const Catalog=(()=>{
   if(models.has(k))return models.get(k);
   const g=new Mesh();
   if(World.build.includes(k))Art.building(g,{x:0,y:0,z:0,rot:0,k,icon:true},0,1);
+  else if(k==='diamond'){
+   g.shape([[0,0,0],[.69,.74,.72,0,0,0x3db8d5],[.78,.74,.72,0,0,0xa4ecf4],[1.12,.39,.38,0,0,0x90eaf5],[1.12,0,0,0,0,0xdbffff]],0x69dce8,8,9);
+   for(let j=0;j<8;j++)g.tri([0,0,0],[Math.sin(j*.785)*.747,.71,Math.cos(j*.785)*.747],[Math.sin(j*.785+.43)*.691,.71,Math.cos(j*.785+.43)*.691],0xbbf8ff,9);
+  }
   else if(k==='glass')Art.node(g,{k:'crystal',x:0,y:0,z:0,b:0,r:.055});
   else if(k==='stone'){
    g.gem(0,.42,0,.79,.71,.623,0xa3afc1);g.gem(.42,.15,-.37,.48,.34,.44,0x8193a6);
@@ -95,6 +99,7 @@ const Catalog=(()=>{
  function page(isBag,tab,sub,items){
   const p=game.p;
   const nav='<div class="worknav">'+Object.keys(isBag?bagGroups:craftGroups).map(g=>btn((isBag?'pocket:':'category:')+g,g,glyph[g],g===tab?'on':'')).join('')+'</div>';
+  const magicBtn=isBag?btn('magic','Grimório · '+p.slots.length+'/4','book',''):'';
   const buildTab=!isBag&&tab==='Construções';
   const subs=buildTab?'<div class="subtabs">'+Object.keys(categories).map(g=>btn('filter:'+g,g,'',g===sub?'on':'')).join('')+'</div>':'';
   const tiles=items.map(k=>{
@@ -108,7 +113,7 @@ const Catalog=(()=>{
   }).join('');
   const count=items.filter(k=>isBag?(amount(p,k)||k==='hand'):!game.sim.need(p,k)).length;
   const help=isBag?'Escolha um item para ver seu uso.':buildTab?'Clique em uma peça liberada para posicionar.':'Escolha uma receita para ver os ingredientes.';
-  const body=topBar(isBag)+nav+'<div class="split"><div class="listing">'+subs+
+  const body=topBar(isBag)+nav.slice(0,-6)+magicBtn+'</div>'+'<div class="split"><div class="listing">'+subs+
    '<div class="worktitle"><b>'+labels[tab]+'</b><small>'+count+' de '+items.length+(isBag?' na mochila':' disponíveis')+'</small></div>'+
    '<div class="workgrid">'+tiles+'</div><div class="workhelp">'+help+'</div></div><aside id="spec">'+details(game.pick,isBag)+'</aside></div>';
   modal(isBag?'bag':buildTab?'build':'craft',isBag?'Inventário':'Fabricação',body,true,true);
@@ -117,7 +122,7 @@ const Catalog=(()=>{
  function details(k,bag){
   const p=game.p,amt=amount(p,k),equipped=p.tool===k;
   const title=(k==='hand'?'<div class="showcase emptyHands">'+icon('hand')+'</div>':display(k))+
-   '<div class="detailTitle"><h3>'+names[k]+'</h3><small>'+(bag?k==='hand'?'':amt+' na mochila':World.advanced.includes(k)?'Bancada':'Básico')+'</small></div><p>'+info[k]+'</p>';
+   '<div class="detailTitle"><h3>'+(k==='sword'&&p.tempered?'Espada de diamante':names[k])+'</h3><small>'+(bag?k==='hand'?'':amt+' na mochila':World.advanced.includes(k)?'Bancada':'Básico')+'</small></div><p>'+(k==='sword'&&p.tempered?'Aprimorada por Ivo. Dano 56.':info[k])+'</p>'+(k==='staff'?btn('magic','Abrir grimório','book','mini'):'');
   if(bag){
    const equip=tools.includes(k),eat=World.foods.includes(k),dest=build.includes(k)?'build':'craft';
    const others=Object.keys(recipes).filter(id=>recipes[id][k]).slice(0,4);
@@ -190,9 +195,9 @@ const Catalog=(()=>{
  }
  function choose(k){
   if(k!==game.part)game.rot=0;
-  game.part=k;game.preview=game.sim.plan(game.p,k,game.rot);
+  game.snack=false;game.part=k;game.preview=game.sim.plan(game.p,k,game.rot);
   lastHUD=-100;audio.play('tap');
  }
  function cycle(dir){choose(build[(build.indexOf(game.part)+dir+build.length)%build.length])}
- return {catalog,shop,inventory,inspect,recipe,thumb,draw,animate,rotate,belt,cycle,choose};
+ return {topBar,catalog,shop,inventory,inspect,recipe,thumb,draw,animate,rotate,belt,cycle,choose};
 })();

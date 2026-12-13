@@ -49,6 +49,8 @@ function ForestSound(){
    }else tone(name==='earth'?142:267,48,.18,.126,0,'triangle');
    return;
   }
+  if(name==='channel'){tone(189,663,.53,.045);tone(371,873,.44,.022,.128);return}
+  if(name==='cast'){tone(926,146,.44,.151,0,'triangle');tone(1390,508,.34,.086,.033);return}
   if(name==='mineral'){tone(1440,1089,.165,.081,0,'triangle');tone(2713,2622,.31,.043,.016)}
   else if(name==='wood'){tone(169,69,.141,.21,0,'triangle');tone(422,121,.089,.106,.024,'triangle')}
   else if(name==='pulse')tone(721,93,.15,.143,0,'triangle');

@@ -12,7 +12,8 @@ varying float M;
 void main(){
  P=pos; C=color; N=normal; M=mat;
  if(mat==3.||mat==10.||mat==11.){
-  float wave=sin(P.x*.77+time*1.36+P.z*.68)*.043+sin(P.z*1.88+time*3.72)*.017;
+  float wave=sin(P.x*.33+time*1.23+P.z*.27)*.073+sin(P.z*1.37+time*3.11+P.y)*.016;
+  if(mat==11.)wave+=.031*sin(P.z*4.7+time*6.43+P.x*1.72);
   float strength=mat==11.?1.28:(mat==10.?.72:.53);
   P.x+=wave*strength*(1.+rain*.85);
   P.z+=.37*wave*strength;

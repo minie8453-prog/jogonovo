@@ -4,17 +4,20 @@ const Simulation = (s,world,emit=()=>{},away=false)=>{
  const design=typeof Planning==='undefined'?require('./planning.js'):Planning;
  const {clamp,key,distance,recipes,tools,build,names,enough,pay,give,level}=W;
  const {sin,cos,hypot,abs,min,max,round,floor,PI}=Math;
- let guest=null, mobs=[],spawn=12;
+ const A=typeof Arcana==='undefined'?require('./arcana'):Arcana;
+ A.ready(s.p);
+ let guest=null,mobs=[];
  let hit=new Map();
  const base=()=>Object.values(s.base);
  const players=()=>guest?[s.p,guest]:[s.p];
  const by=(p,k,r=5)=>base().find(n=>n.k===k&&distance(n,p)<r);
  const say=(p,t,fx='tap')=>emit(p,t,fx);
  const at=(x,z)=>key(round(x/3),round(z/3));
- const legacy=s.soil==null;
+ const legacy=s.soil==null||s.preFrontier;delete s.preFrontier;
  s.soil??={};world.apply(s.soil,s.base);
  const builder=design(s,world,W,players,need);
  const {plan,panel,pad,loose,footprint,nearBox}=builder;
+ const magic=A.play(W,world,s,players,by,solid,ground,mobs,say,hurt,target);
  // Só o anfitrião credita os pequenos materiais cobertos pela peça confirmada.
  function clearLoose(p,b){
   if(!pad(b)&&!loose(b.k))return '';
@@ -29,7 +32,7 @@ const Simulation = (s,world,emit=()=>{},away=false)=>{
  }
  if(!away)for(const b of base())clearLoose(s.p,b);
  // A versão antiga usava outra distribuição. Preserve as bases e o ponto de retorno.
- if(legacy)for(const b of [...base(),{k:'arrival',x:s.p.x,z:s.p.z}]){
+ if(legacy&&!away)for(const b of [...base(),{k:'arrival',x:s.p.x,z:s.p.z}]){
   const box=footprint(b,.14);
   world.near(b.x,b.z,3.45,n=>{
    if(!s.cut[n.id]&&n.k!=='shop'&&nearBox(box,n.x,n.z,n.k==='tree'?.58:.81))s.cut[n.id]=s.day+1;
@@ -41,8 +44,10 @@ const Simulation = (s,world,emit=()=>{},away=false)=>{
  }
  function solid(x,z,p){
   let stop=false;
-  world.near(x,z,1.5,n=>{
+  world.near(x,z,4.63,n=>{
    if(s.cut[n.id]||p.y>n.y+n.h-.12)return;
+   if(n.k==='cottage'&&abs(x-n.x)<3.08&&abs(z-n.z)<3.08)stop=true;
+   if(n.k==='well'&&hypot(x-n.x,z-n.z)<1.44||['sage','smith','sign'].includes(n.k)&&hypot(x-n.x,z-n.z)<.8)stop=true;
    let r=n.k==='shop'?1.12:n.k==='tree'?.56:['ore','rock','copperRock'].includes(n.k)?.78:n.k==='crystal'?.56:0;
    if(hypot(n.x-x,n.z-z)<r)stop=true;
   });
@@ -61,9 +66,18 @@ const Simulation = (s,world,emit=()=>{},away=false)=>{
   const f=clamp(+i.f||0,-1,1),a=clamp(+i.a||0,-1,1),len=hypot(f,a);
   if(Number.isFinite(i.yaw))p.yaw=i.yaw;
   if(Number.isFinite(i.pitch))p.pitch=clamp(i.pitch,-1.47,1.47);
+  const onGround=p.vy<=0&&p.y<=ground(p.x,p.z)+.045;
+  p.grace=onGround?.134:max(0,(p.grace||0)-dt);
+  if(i.jump&&!p.jumpHeld)p.buffer=.152;
+  else p.buffer=max(0,(p.buffer||0)-dt);
+  p.jumpHeld=!!i.jump;
+  if(p.grace>0&&p.buffer>0&&p.vy<=0){
+   p.vy=p.swim?3.4:6.7;p.grace=p.buffer=0;
+  }
   const run=i.run&&p.energy>1&&len>0&&!p.swim;
   p.energy=clamp(p.energy+(run?-12:8)*dt,0,100);
   let value=(p.swim?2.8:run?8.4:4.85)*dt/max(len,1);
+  if(p.slow>0){value*=.36;p.slow=max(0,p.slow-dt)}
   let dx=(sin(p.yaw)*f+cos(p.yaw)*a)*value,dz=(-cos(p.yaw)*f+sin(p.yaw)*a)*value;
   if(len){
    if(ground(p.x+dx,p.z)<p.y+.68&&!solid(p.x+dx,p.z,p))p.x+=dx;
@@ -73,7 +87,7 @@ const Simulation = (s,world,emit=()=>{},away=false)=>{
   p.moving=!!len;
   let h=ground(p.x,p.z);
   p.swim=h<-.45&&world.wet(p.x,p.z);
-  if(i.jump&&p.y<=h+.01&&p.vy<=0)p.vy=p.swim?3.4:6.7;
+  if(onGround&&len&&p.vy<=0&&p.y-h<.37)p.y=h;
   p.vy-=dt*18;p.y+=dt*p.vy;
   if(p.y<=h){p.y=h;p.vy=0}
   let roof=s.base['r'+at(p.x,p.z)];
@@ -82,10 +96,11 @@ const Simulation = (s,world,emit=()=>{},away=false)=>{
  function target(p,objects=mobs,other=p===s.p?guest:s.p){
   let best=null,score=1e4;
   function consider(n,k=n.k){
+   if(n.k==='cottage')return;
    const dx=n.x-p.x,dz=n.z-p.z,d=hypot(dx,dz);
    if(d>5.25||n===p)return;
    const forward=dx*sin(p.yaw)-dz*cos(p.yaw),side=abs(dx*cos(p.yaw)+dz*sin(p.yaw));
-   const wide=['wall','window','door','gate','floor','roof','bridge'].includes(k)?1.48:k==='shop'?1:.55;
+   const wide=['smith','sage'].includes(k)?.92:['wall','window','door','gate','floor','roof','bridge'].includes(k)?1.48:k==='shop'?1:.55;
    if(forward<-.16||side>wide+.12*d)return;
    const y=p.y+1.55+Math.tan(p.pitch)*max(.1,forward);
    const bottom=n.y+(k==='roof'?2.62:0),top=n.y+(n.h||1.85);
@@ -102,6 +117,16 @@ const Simulation = (s,world,emit=()=>{},away=false)=>{
   if(wall?.node.open&&!best)best=wall.node;
   for(let m of objects)consider(m);
   if(other)consider(other,'visitor');
+  if(p.tool==='staff'&&!best){
+   let closest=34;
+   const slope=Math.tan(p.pitch);
+   for(const foe of objects){
+    const dx=foe.x-p.x,dz=foe.z-p.z,d=dx*sin(p.yaw)-dz*cos(p.yaw);
+    if(d<=0||d>=closest||abs(dx*cos(p.yaw)+dz*sin(p.yaw))>.75)continue;
+    const y=p.y+1.55+slope*d-foe.y;
+    if(y>=0&&y<foe.h+.33){closest=d;best=foe}
+   }
+  }
   if(['shovel','pick','hammer'].includes(p.tool)){
    const ray=world.groundRay(p,5.2);
    if(ray&&(!best||!s.base[best.id]&&distance(p,best)>ray.dist+.53))return ray;
@@ -112,10 +137,10 @@ const Simulation = (s,world,emit=()=>{},away=false)=>{
   if(p.raid)return say(p,'Escavação protegida durante invasões.');
   const {gx:x,gz:z,d}=t;
   if(hypot(p.x-x,p.z-z)>5.72||abs(t.y-p.y)>4.9)return say(p,'Chegue mais perto do solo.');
-  if(base().some(b=>nearBox(footprint(b),x,z,2.18)))return say(p,'Solo protegido pela construção.');
+  if(world.land.precinct(x,z)||base().some(b=>nearBox(footprint(b),x,z,1.04)))return say(p,'Solo protegido pela construção.');
   let blocked=false;
   world.near(x,z,2.4,n=>{
-   if(!s.cut[n.id]&&((n.k==='shop')||distance({x,z},n)<1.42&&['rock','tree','ore','copperRock','crystal'].includes(n.k)))blocked=true;
+   if(!s.cut[n.id]&&((n.k==='shop')||distance({x,z},n)<1.04&&['rock','tree','ore','copperRock','crystal'].includes(n.k)))blocked=true;
   });
   if(blocked)return say(p,'Libere o solo antes de escavar.');
   if(world.river(x,z)<.67)return say(p,'Afaste-se um pouco da água.');
@@ -123,7 +148,8 @@ const Simulation = (s,world,emit=()=>{},away=false)=>{
    if(p.tool!=='shovel'||!d)return say(p,'Use a pá em uma escavação.');
    const item=['soil','sand','clay','stone'].find(k=>p.bag[k]>0);
    if(!item)return say(p,'Recolha terra ou pedra para aterrar.');
-   p.bag[item]--;world.edit(x,z,-1);return say(p,'Aterro • −1 '+names[item],'earth');
+   if(!world.scoop(x,z,true))return say(p,'Mire no centro da escavação.');
+   p.bag[item]--;return say(p,'Aterro • −1 '+names[item],'earth');
   }
   if(t.kind==='bed')return say(p,'Rocha matriz • limite de profundidade.');
   if(t.kind==='soft'&&p.tool!=='shovel')return say(p,t.label+' • Equipe a pá (6).');
@@ -132,10 +158,10 @@ const Simulation = (s,world,emit=()=>{},away=false)=>{
   for(let j=0;j<(p.tool==='hammer'?2:1);j++){
    const l=world.layer(x,z);
    if(l.kind==='bed'||l.kind!==t.kind)break;
-   if(!l.fill)p.xp+=l.mat==='stone'||l.kind==='soft'?1:5;
+   if(!l.fill)p.xp+=l.mat==='diamond'?18:l.mat==='stone'||l.kind==='soft'?1:5;
    const count=['iron','copper'].includes(l.mat)?2:1;
    give(p,l.mat,count);loot[l.mat]=(loot[l.mat]||0)+count;
-   world.edit(x,z,1);
+   world.scoop(x,z);
   }
   const next=world.layer(x,z);
   const msg=Object.entries(loot).map(([id,n])=>'+'+n+' '+names[id]).join(' · ');
@@ -151,7 +177,7 @@ const Simulation = (s,world,emit=()=>{},away=false)=>{
  }
  function hurt(p,amount){
   if(p.immune>0)return;
-  p.hp-=amount;p.immune=.6;say(p,'−'+amount+' de vida','hurt');
+  p.hp=round((p.hp-amount)*10)/10;p.immune=.6;say(p,'−'+amount.toLocaleString('pt-BR')+' de vida','hurt');
   if(p.hp>0)return;
   if(p.raid){p.failed=true;return}
   p.hp=100;p.food=70;p.immune=7;p.vy=0;
@@ -161,6 +187,8 @@ const Simulation = (s,world,emit=()=>{},away=false)=>{
  function act(p,cmd){
   if(!cmd||typeof cmd!=='object'||p.failed)return;
   const {op,k,idx}=cmd;
+  if(['temper','selectSpell','bind','inscribe','learn'].includes(op))return magic.action(p,op,k);
+  if(op==='hit'&&p.tool==='staff')return;
   if(op==='tool'&&tools.includes(k)&&(k==='hand'||p.bag[k])){p.tool=k;return}
   if(op==='eat'){
    let item=W.foods.includes(k)&&p.bag[k]?k:W.food(p);
@@ -232,16 +260,15 @@ const Simulation = (s,world,emit=()=>{},away=false)=>{
    if(t.k==='fire'&&!p.raid){p.home=[t.x+1.25,t.z];return say(p,'Ponto de retorno marcado.')}
   }
   if(!['use','hit'].includes(op)||p.cd>0)return;
+  if(p.tool==='staff'&&(t?.k==='mob'||t===s.p||t===guest))return say(p,'Segure o clique para lançar.');
   p.cd=({sword:.43,axe:.61,hammer:.76,staff:.58,shovel:.44})[p.tool]||.36;
   if(!t)return say(p,'','miss');
   if(t.k==='ground')return mine(p,t);
   if(t===s.p||t===guest||t.k==='mob'){
-   if(distance(p,t)>(p.tool==='staff'?4.1:p.tool==='sword'?3.6:2.9))return say(p,'Chegue mais perto.');
-   const dmg=({sword:36,axe:20,pick:12,hammer:28,staff:24,shovel:9})[p.tool]||6;
-   if(t.k==='mob'){
-    t.hp-=dmg;t.flash=.16;if(p.tool==='staff')t.frost=1.55;
-    if(t.hp<=0){mobs.splice(mobs.indexOf(t),1);give(p,'glass',1);p.xp+=18;return say(p,'Fiapo desfeito • +1 vidro de lua','craft')}
-   }else if(guest?.raid)hurt(t,dmg);else return say(p,'Aliados estão protegidos.');
+   if(distance(p,t)>(p.tool==='sword'?3.6:2.9))return say(p,'Chegue mais perto.');
+   const dmg=({sword:A.melee(p),axe:20,pick:12,hammer:28,shovel:9})[p.tool]||6;
+   if(t.k==='mob')return magic.hit(p,t,dmg);
+   if(guest?.raid)hurt(t,dmg);else return say(p,'Aliados estão protegidos.');
    return say(p,'−'+dmg,'hit');
   }
   if(s.base[t.id]||t.k==='shop')return;
@@ -268,32 +295,15 @@ const Simulation = (s,world,emit=()=>{},away=false)=>{
   const night=s.time<165||s.time>562;
   for(let p of players()){
    move(p,p===s.p?first:second,dt);p.cd=max(0,p.cd-dt);p.immune-=dt;
+   magic.cast(p,(p===s.p?first:second).channel,dt);
    let covered=s.base['r'+at(p.x,p.z)];
    p.food=max(0,p.food-dt*(.06+(p.moving?.048:0)+(s.rain&&!covered?.06:0)));
    if(!p.food&&p.immune<=0){hurt(p,2);p.immune=4}
    if(by(p,'fire',3.6)&&!p.raid)p.hp=min(100,p.hp+dt*4);
    let b=world.biome(p.x,p.z);if(!p.seen.includes(b)){p.seen.push(b);p.xp+=25;say(p,W.biomes[b]+' • +25 XP','craft')}
   }
-  if(!night)mobs.length=0;
-  if(night&&(spawn-=dt)<=0&&mobs.length<4){
-   spawn=16;
-   const a=Math.random()*PI*2,x=s.p.x+15*sin(a),z=s.p.z+15*cos(a);
-   mobs.push({x,z,y:ground(x,z),k:'mob',h:1.3,hp:48,flash:0});
-  }
-  for(let m of mobs){
-   const p=guest&&distance(guest,m)<distance(s.p,m)?guest:s.p;
-   let d=distance(m,p)||.01;
-   m.frost=max(0,(m.frost||0)-dt);
-   let step=m.frost?0:(by(m,'fire',5)?-2:1.54)*dt/d;
-   if(d>1||step<0){
-    let x=m.x+(p.x-m.x)*step,z=m.z+(p.z-m.z)*step;
-    if(!solid(x,z,m)){m.x=x;m.z=z}
-   }
-   m.y=ground(m.x,m.z);m.flash-=dt;
-   if(!m.frost&&d<1.36&&!by(p,'fire',4)&&p.immune<=0){hurt(p,8);p.immune=1.65}
-  }
-  mobs=mobs.filter(m=>players().some(p=>distance(p,m)<45));
+  magic.tick(dt,night);
  }
- return {tick,move,act,target,by,ground,plan,need,get mobs(){return mobs},get guest(){return guest},set guest(p){guest=p}};
+ return {tick,move,act,target,by,ground,plan,need,magic,get mobs(){return mobs},get guest(){return guest},set guest(p){guest=p;if(p)A.ready(p)}};
 };
 if(typeof module!=='undefined')module.exports=Simulation;

@@ -113,7 +113,7 @@ const Motion=(()=>{
  function burst(s,n,kind){
   if(!n||!Number.isFinite(n.x))return;
   const wood=['tree','twig','bush'].includes(n.k);
-  const colors=n.k==='ground'?n.mat==='glass'?[0x8be1da,0x4d9ba1]:n.mat==='iron'?[0xbabcca,0xe1d9c7]:n.mat==='copper'?[0xb26038,0xff9a44]:[n.col,0x886b51,0xc9b290]:wood?[0xffcc76,0xb46a32,0x8ada66]:n.k==='crystal'||n.k==='mob'?[0x74fcef,0x4bd4f5,0xc0fffa]:[0xffb33d,0xffedaa,0x9aabc1];
+  const colors=n.k==='ground'?n.mat==='diamond'?[0xafffff,0x4bcbed,0xd3fcff]:n.mat==='glass'?[0x8be1da,0x4d9ba1]:n.mat==='iron'?[0xbabcca,0xe1d9c7]:n.mat==='copper'?[0xb26038,0xff9a44]:[n.col,0x886b51,0xc9b290]:wood?[0xffcc76,0xb46a32,0x8ada66]:n.k==='crystal'||n.k==='mob'?[0x74fcef,0x4bd4f5,0xc0fffa]:[0xffb33d,0xffedaa,0x9aabc1];
   for(let i=0;i<(kind==='harvest'?17:9);i++){
    const a=i*2.4,speed=1+Math.random()*2;
    s.particles.push({x:n.x,y:n.y+(n.k==='ground'?.052:min(.87,(n.h||1.6)*.68)),z:n.z,vx:sin(a)*speed,vz:cos(a)*speed,vy:1.3+Math.random()*2.51,life:.28+Math.random()*.33,start:s.clock,col:colors[i%colors.length],wood,soil:n.k==='ground'});
@@ -121,7 +121,9 @@ const Motion=(()=>{
  }
  function pose(m,p,t){
   const a=m?.cycle,k=a?.tool||p.tool,track=a?.track||k,u=a?.phase||0;
-  const [x,y,z,yaw,pitch,roll,turn]=sample(track,u);
+  let [x,y,z,yaw,pitch,roll,turn]=sample(track,u);
+  const charge=p.charge&&p.tool==='staff'?clamp(p.charge/(typeof module!=='undefined'?require('./arcana'):Arcana).spells[p.spell].time):0;
+  if(charge){const f=smooth(charge);x-=.162*f;y+=f*.143+.014*sin(t*12);z-=.127*f;pitch+=.132*f;roll+=.157*f}
   const stride=m?.moving??(p.moving?1:0),run=m?.run||0;
   const walk=p.walk||0,wave=sin(walk)*stride;
   const lift=a?smooth(u*4)*smooth((1-u)*3.5):0;
@@ -130,7 +132,7 @@ const Motion=(()=>{
   const swing=track==='food'?0:smooth(u/.4)*smooth((1-u)/.54);
   let wrist=track==='food'?[.186,.046+.622*lift,-.12-.242*lift]:
    [.338+.33*(x-.59)*push,.078+.68*(y+.59)*push+.13*lift,-.212-(.431*push+.22*turn)*lift-.204*wave*(1-lift)];
-  return {track,k,u,step:wave*(1+.11*run),swing,time:t,stride,air:m?.air||0,swim:m?.swimming||0,turn,lift,
+  return {track,k,u,charge,spell:p.spell,tempered:p.tempered,step:wave*(1+.11*run),swing,time:t,stride,air:m?.air||0,swim:m?.swimming||0,turn,lift,
    wrist:a||k!=='hand'?wrist:null,angles:[yaw*.85,pitch-.135+run*.17,roll*.8],
    xyz:[x+.028*wave-(m?.sway||0),y+.012*sin(t*2.6)+stride*.02*sin(walk*2)-holster*.69-(m?.air||0)*.09-.078*run+(m?.nod||0),z-.031*wave],
    rot:[yaw+.041*wave,pitch-.11*run+sin(t*1.9)*.014-holster*.48,roll+.044*wave]

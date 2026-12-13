@@ -4,7 +4,27 @@ Aventura de sobrevivência em primeira e terceira pessoa. Alfa para PC, teclado 
 
 [Jogar no Render](https://avesso-3d.onrender.com) · [Visão de produto e superprompt](SUPERPROMPT.md)
 
-## Alfa 0.3.0
+## Alfa 0.4.0 • As vilas e o grimório
+
+A semente **1154** tem a vila de Boa Aurora em **X −50, Z −50** e um lago em **X 88, Z −9**. O atlas em **M** localiza a vila mais próxima em qualquer semente. As casas compõem o cenário exterior. Os dois moradores trabalham na praça. Mire neles e use **E**.
+
+- Ivo, o ferreiro, transforma a espada solar de 36 de dano na espada de diamante de 56 de dano por 1 diamante, 3 ferros e 1 vidro de lua. Os diamantes se formam entre 6 e 11 metros de profundidade. A Serra Azul é a região mais promissora.
+- Lia, a escriba, ensina uma runa à escolha em troca de 3 vidros de lua. Também é possível obter runas ao vencer criaturas ou gravá-las na bancada pelo grimório.
+- **G** ou **Inventário → Grimório** abre a coleção. Equipe até quatro runas. Retirar uma runa libera o espaço e preserva o aprendizado. **8** equipa o cajado já fabricado. **Z** percorre os feitiços equipados e o Pulso básico.
+- Segure o clique esquerdo até a carga completar. Soltar antes cancela o disparo. Cada lançamento exige um novo clique e a recarga leva 1 segundo. Água profunda interrompe a carga.
+
+| Feitiço | Carga | Efeito |
+|---|---|---|
+| Pulso | 1,8 s | 86,4 de dano. Disponível mesmo com todos os espaços vazios |
+| Geada | 2 s | 59 de dano e 3 s de congelamento em criaturas |
+| Brasa | 1,65 s | 72 de dano direto e 44 em criaturas próximas |
+| Faísca | 1,45 s | 62 de dano e 46 em um segundo alvo próximo |
+| Seiva | 1,7 s | Consome uma fruta e restaura até 38 de vida |
+| Rajada | 1,25 s | 48 de dano, recuo e atordoamento |
+
+Procure a lebre de espinhos nos prados, a mariposa de âmbar na mata, o guardião de quartzo na serra, o escorpião de cobre nas dunas e o sapo de névoa no brejo. Fiapos podem aparecer à noite em qualquer região. Uma fogueira afasta as criaturas.
+
+O salto usa o apoio do pé antes do deslocamento e tolera uma fração de segundo na saída de uma borda. As novas encostas têm picos isolados. A vegetação usa modelos mais leves ao longe. As jazidas de superfície privilegiam afloramentos e o minério é mais frequente em profundidade.
 
 O terreno recebe sombras de nuvens, vegetação agrupada, cores mais terrosas, matas com galhos e folhas, margens com espuma e chuva com respingos. Os mascates ficam em distritos esparsos, com uma barraca inicial garantida. Minérios de superfície se concentram em afloramentos.
 
@@ -20,9 +40,9 @@ Abra **Inventário** (I) para conferir a mochila, equipar ferramentas, comer ou 
 
 ### Escavar e minerar
 
-A escavação é a céu aberto. A malha tem vértices a cada dois metros e desce em passos de meio metro até 12 metros abaixo do solo original. Cave uma rampa em vez de descer em linha reta. Com a pá equipada, use **Q** para preencher um buraco com terra, areia, argila ou pedra. Aterro escavado de novo rende terra e não concede XP.
+A escavação é a céu aberto. Cada clique registra o centro na mira com uma transição suave até 96 cm de raio. A região afetada ganha uma malha local de 20 cm. Cada camada mede 50 cm e a profundidade máxima é 12 metros. Cave uma rampa em vez de descer em linha reta. Com a pá equipada, use **Q** para preencher um buraco com terra, areia, argila ou pedra. Aterro escavado de novo rende terra e não concede XP.
 
-A pá remove as camadas macias. A picareta rompe rocha e extrai minérios. A marreta sísmica avança até duas camadas rochosas por golpe. Bioma e profundidade influenciam o material. A água, as bases e as barracas têm uma área de proteção, e invasores não podem escavar. O cajado de geada imobiliza Fiapos temporariamente.
+A pá remove as camadas macias. A picareta rompe rocha e extrai minérios. A marreta sísmica avança até duas camadas rochosas por golpe. Bioma e profundidade influenciam o material. A água, as bases e as barracas têm uma área de proteção, e invasores não podem escavar. A mira mostra o material e a profundidade.
 
 ### Exploração e trocas
 
@@ -46,11 +66,13 @@ Use Node.js 22 ou 24. Na pasta do projeto, execute `npm test` para testar e `npm
 | W A S D, mouse | Mover, nadar e olhar. Se o mouse estiver livre, clique na cena ou arraste. |
 | Shift, Espaço | Correr, pular |
 | E, clique esquerdo | Interagir, coletar ou atacar |
+| Roda do mouse | Percorrer os itens disponíveis em ambos os sentidos, incluindo comida. Clique para comer. Durante a construção, a roda troca a peça. |
 | 1 a 5, F | Mãos, machado, picareta, espada, tocha e alimentação com F |
 | 6 a 8, Q | Pá, marreta e cajado. Q com a pá para aterrar |
 | I, C, B | Mochila, fabricação e construção |
 | Clique, R, botão direito | Colocar, girar e cancelar a prévia |
 | X | Desmontar peça própria, com devolução parcial |
+| G, Z | Grimório, alternar magia do cajado |
 | M, V, P ou Esc | Atlas, câmera e menu |
 
 Cada fundação mede três metros. Mire no chão para encaixar. O telhado exige parede ou porta e um piso. Comece pontes à beira da água. A prévia vermelha explica o motivo da recusa. O último acampamento aparece na bússola.
@@ -73,6 +95,8 @@ O navegador do anfitrião executa a simulação, valida as ações e mantém o s
 
 ## Organização
 
+- `public/frontier.js` distribui lagos, cadeias de montanhas e vilas.
+- `public/arcana.js`, `public/grimoire.js` e `public/atlasart.js` cuidam das criaturas, feitiços, aldeões e seus modelos.
 - `public/world.js` define a semente, relevo, nós coletáveis e catálogo de itens.
 - `public/planning.js` calcula encaixes, apoios e interseções entre peças.
 - `public/catalog.js` e `public/catalog.css` apresentam inventário, fabricação e comércio.

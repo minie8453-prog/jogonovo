@@ -150,3 +150,41 @@ body:has(#sheet:not([hidden])) #toast{bottom:2vh}
 @media(max-width:850px){.station{display:none}.worknav,.workbar{padding:6px 10px;gap:3px}.mainTabs{gap:5px}.mainTabs button{font-size:18px;padding:9px}.worknav button{padding:8px;font-size:13px}.workbar~.split{grid-template-columns:minmax(0,1fr)}.worknav{flex-wrap:wrap}.workhelp{display:none}.workcard .miniature,[data-page=craft] .workcard .miniature{height:64px}.workbar~.split .showcase{height:118px}#quick .slot,#hud[data-mode=build] .slot{width:8vw;height:9vw}}
 @media(max-width:540px){.mainTabs .ico,.worknav .ico{display:none}.mainTabs button{font-size:16px}.workcard{font-size:11px}.workgrid,[data-page=bag] .workgrid{grid-template-columns:repeat(3,minmax(0,1fr))}.worknav button{font-size:12px;padding:6px}.workbar~.split{padding:10px}.subtabs button{font-size:11px;padding:4px 7px}.workbar~.split .showcase{height:93px}}
 
+
+/* Grimório de viagem */
+#sheet[data-page=grimoire] #panel{--amber:#edd09a;--line:#b6cbb022;width:min(1050px,94vw);padding:0;overflow:auto;background:linear-gradient(110deg,#1e3538,#141f2c)}
+.runeBook{padding:24px;display:grid;grid-template-columns:1.5fr 1fr;gap:24px}
+.runeBook h2{font-size:30px;margin:0}
+.sigil{height:34px;width:34px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round;filter:drop-shadow(0 0 7px currentColor);flex-shrink:0}
+.runeGrid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.runeCard{flex-direction:column;padding:20px 4px 14px;font:18px Georgia;background:radial-gradient(ellipse at 50% 22%,color-mix(in srgb,var(--glow) 13%,transparent),#0a1b23);gap:8px;border-color:#506462}
+.runeCard small,.runeBook small,.tutor small{font:13px Arial;color:#c0cccb;line-height:1.5}
+.runeCard.picked{border-color:var(--glow);box-shadow:inset 0 0 28px color-mix(in srgb,var(--glow) 15%,transparent)}
+.runeCard .sigil{width:46px;height:46px;margin-bottom:7px}
+.beltRunes{display:grid;grid-template-columns:repeat(4,1fr);gap:7px;margin:17px 0}
+.beltRunes>*{background:#112428;display:flex;align-items:center;justify-content:center;padding:10px 4px;border:1px dashed #556767;border-radius:6px;font-size:13px;color:#c0cccc;min-height:48px}
+.beltRunes .sigil,.runeSlots .sigil{width:23px;height:23px}
+.spellSide{padding:22px;background:#101c25a8;border:1px solid #54666c;border-radius:10px}
+.spellSide h2{margin:16px 0 6px;color:var(--glow)}
+.spellSide p{margin-bottom:14px}
+.spellSide button{margin:8px 0 10px}
+.amulet,.smithArt,.route{background:radial-gradient(ellipse at center,#46556550,#0c141c88);padding:19px;border-radius:10px}
+.amulet{display:grid;place-items:center;min-height:152px;position:relative;overflow:hidden;color:var(--glow)}
+.amulet:after,.amulet:before{position:absolute;content:"";width:123px;height:123px;border:1px solid;border-radius:50%;opacity:.45}
+.amulet:before{width:106px;height:106px;border-style:dashed;transform:rotate(45deg);border-radius:23%}
+.amulet .sigil{height:67px;width:67px}
+.smithArt,.tutor{display:grid;gap:9px;margin:16px 0;text-align:center}
+.smithArt img{height:136px;margin:auto;filter:hue-rotate(-18deg) drop-shadow(0 0 16px #49e3ff80)}
+.ingredients,.runeSlots{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+.ingredients{margin:14px 0}
+.ingredients span{display:flex;align-items:center;gap:7px;font-size:13px;padding:9px;background:#050f1675;border-radius:5px}
+.tutor button{text-align:left;gap:18px;justify-content:start;padding:12px 18px}
+.tutor small{display:block}
+#spellHUD{position:absolute;bottom:112px;left:50%;transform:translateX(-50%);text-align:center;background:#0c1b27e6;border-radius:9px;border:1px solid #899ea655;padding:10px 18px;color:#e4e6ec}
+.runeSlots{justify-content:center;gap:9px;margin-bottom:8px}
+.runeSlots b{font-size:14px;color:var(--glow)}
+.runeSlots span{opacity:.55;padding:2px;display:flex}
+.runeSlots span.current{opacity:1;outline:1px solid var(--glow);border-radius:4px}
+.charge{height:4px;background:#435263;border-radius:6px;margin:7px 0}
+.charge i{background:var(--glow);box-shadow:0 0 9px var(--glow);display:block;height:100%;border-radius:inherit}
+@media(max-width:870px){.runeBook{grid-template-columns:1fr}.runeBook .runeCard{padding:10px 2px}.runeBook .runeCard small{font-size:11px}}

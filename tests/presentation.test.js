@@ -109,3 +109,33 @@ test('Inventário e Fabricação compartilham o cabeçalho. Um clique inicia o p
  run("action('piece:window')");assert.equal(run('section'),'build');
  run("action('piece:floor')");assert.equal(run('section'),'');assert.equal(run('game.part'),'floor');
 });
+test('abre o grimório pelo inventário, grava uma runa, seleciona e consulta o atlas',()=>{
+ const {run,el,events}=browser();
+ run("game.s.base.table={k:'bench',x:25,z:28};game.p.bag={stone:6,glass:4,staff:1};action('bag')");
+ assert.match(el('panel').innerHTML,/Grimório/);
+ run("action('magic:ice');action('inscribe:ice');action('selectSpell:ice')");
+ assert.equal(run('game.p.spell'),'ice');
+ assert.match(el('panel').innerHTML,/Selecionado/);
+ run("back();equip('staff');hud(game)");
+ assert.match(el('spellHUD').innerHTML,/Geada/);
+ events.keydown({code:'KeyZ'});assert.equal(run('game.p.spell'),'energy');
+ events.keydown({code:'KeyM'});assert.match(el('panel').innerHTML,/Boa Aurora/);
+});
+test('roda percorre o que está disponível, inclui comida, volta ao começo e respeita menus e construção',()=>{
+ const {events,run,el}=browser();
+ const scroll=(deltaY,extra={})=>events.viewwheel({deltaY,...extra,preventDefault(){}});
+ run('game.p.bag={staff:1,pick:1,fruit:2,wood:10}');
+ scroll(100);assert.equal(run('game.p.tool'),'pick');
+ scroll(100);assert.equal(run('game.p.tool'),'staff');
+ scroll(100);run('hud(game)');assert.ok(run('game.snack'));assert.match(el('prompt').innerHTML,/Comer fruta/);
+ assert.equal(run('game.p.bag.fruit'),2);
+ events.viewmousedown({button:0});run("Motion.update(game.motion,game.p,{},1)");
+ assert.equal(run('game.p.bag.fruit'),1);
+ scroll(100);assert.equal(run('game.p.tool'),'hand');assert.ok(!run('game.snack'));
+ scroll(-100);scroll(-100);assert.equal(run('game.p.tool'),'staff');
+ run("bag()");scroll(-100);assert.equal(run('game.p.tool'),'staff');
+ run("back();Catalog.choose('floor')");scroll(100);assert.equal(run('game.part'),'wall');
+ events.viewmousedown({button:2});scroll(-1,{timeStamp:10});scroll(-1,{timeStamp:15});
+ assert.equal(run('game.p.tool'),'pick');
+ scroll(100,{ctrlKey:true});assert.equal(run('game.p.tool'),'pick');
+});

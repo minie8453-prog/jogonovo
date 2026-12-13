@@ -132,8 +132,8 @@ const Art=(()=>{
   }
  }
  function tree(g,b,r,full=true){
-  const v=Math.floor(r*8);
-  g.piece('foliage-'+b+'-'+v+'-'+full,m=>canopy(m,b,(v+.5)/8,full));
+  const v=Math.floor(r*12);
+  g.piece('foliage-'+b+'-'+v+'-'+full,m=>canopy(m,b,(v+.5)/12,full));
  }
  function canopy(g,b,r,full){
   const woods=[0x654736,0x574338,0x5b4133,0x486047,0x493c34];
@@ -143,27 +143,45 @@ const Art=(()=>{
   const branch=(a,d,w,h,c=wood,n=5)=>g.log(a,d,w,h,c,n,12);
   if(b===3){
    g.shape([[-.4,.33,.36],[2.77,.28,.29],[3.01,.19,.202],[3.126,0,0]],0x617558,9,12);
+   if(!full)return;
    for(let i=0;i<8;i++){
     let x=.329*sin(i*TAU/8),z=.329*cos(i*TAU/8);
     g.log([x,.09,z],[x*.84,2.844,z*.84],.024,.02,0x96a177,4);
    }
    for(const j of [-1,1]){
     let h=1.44+j*.31;
-    g.thread([[0,h,0],[j*.568,h,0],[j*.755,h+.24,0],[j*.755,h+.911,0]],[.196,.234,.219,.166],0x74845d,7,0);
+    g.thread([[0,h,0],[j*.411,h-.01,0],[j*.61,h+.074,0],[j*.716,h+.204,0],[j*.755,h+.441,0],[j*.755,h+.911,0]],[.196,.201,.192,.201,.186,.166],0x74845d,8,0);
+    g.ball(j*.755,h+.911,0,.17,.144,.165,0x758963);
     for(let i=-1;i<=1;i++)g.gem(j*.755+.103*i,h+.939,.061*i,.097,.141-.034*abs(i),.088,i===0?0xffb561:0xbc5748,0,4);
    }return;
   }
   const lean=pine?.061:.194,sw=lean*(r*2-1);
-  if(!full){
-   branch([0,-.46,0],[sw,3.64,0],.291,.116,wood,5);
+  if(full!==true){
+   const middle=full==='mid';
+   branch([0,-.46,0],[sw,pine?6.3:4.53,0],.291,.087,wood,5);
    if(pine){
-    for(let i=0;i<5;i++){
-     const h=1.45+i*.976,R=1.783-i*.236;
-     g.log([0,h,0],[sw,h+2.012,0],R,0,[0x253f38,0x284739,0x365846,0x436f59,0x55775e][i],7,10);
+    for(let i=0;i<(middle?8:5);i++){
+     const h=1.45+i*(middle?.655:1.02),R=1.77-i*(middle?.166:.285);
+     const col=blend(0x203c32,0x56775d,i/(middle?8:5));
+     for(let k=0;k<7;k++){
+      const t=k*TAU/7+i*1.89;
+      const at=(a,u,v)=>[sw+sin(a)*u,h+v,cos(a)*u];
+      const x=at(t,.91*R,0),y=at(t+TAU/7,.91*R,0),p=at(t+.37,R*1.13,-.211);
+      g.tri(x,y,[sw,h+(middle?1.35:1.88),0],col,10);
+      if(middle){g.tri(x,y,p,tint(col,.79),10);g.tri(x,at(t+.27,.45*R,.789),p,col,11)}
+     }
     }
    }else{
-    const col=[r>.71?0x9c7644:0x627b45,0xb77975,0x4f7258,0x7f8e59,0x496f59][b];
-    for(let i=0;i<5;i++)g.gem(sin(i*2.4)*1.19,3.3+.463*i,cos(i*2.4)*1.19,1.637,1.26,1.466,tint(col,.77+i*.09),10,5);
+    const col=b===1?(r>.6?0xba8744:0xc17b75):b===4?0x476751:r>.71?0x9c7644:0x627b45;
+    for(let i=0;i<(middle?9:5);i++){
+     const a=i*2.399+2*r,x=cos(a)*1.34,z=sin(a)*1.34,h=3.215+(middle?.282:.482)*i;
+     const c=tint(col,.765+i*(middle?.058:.099));
+     if(middle){
+      branch([sw,h-1.44,0],[x,h,z],.149,.042);
+      g.ball(x,h,z,1.423,.965,1.414,c,10,7,4);
+      g.gem(x*1.5,h-.13,z*1.5,.78,.567,.72,tint(c,1.114),11,5);
+     }else g.gem(x,h,z,1.793,1.205,1.606,c,10,5);
+    }
    }
    return;
   }
@@ -180,7 +198,7 @@ const Art=(()=>{
   }
   if(pine){
    // Ramos em leque, intercalados ao redor do tronco.
-   for(let j=0;j<8;j++){
+   for(let j=0;j<9;j++){
     const height=1.85+j*.624,w=1.867-j*.189;
     const c=blend(0x233d35,0x5c7c61,j/8);
     for(let i=0;i<7;i++){
@@ -193,6 +211,12 @@ const Art=(()=>{
      for(const sign of [-1,1]){
       const l=sign*L*.284,side=at(.53,-down*.56-.159,l);
       g.tri(root,mid,side,shade,10);
+      const bow=at(.775,-down*.91,l*.64);
+      g.tri(side,bow,tip,tint(shade,.86),10);
+      for(let v=1;v<5;v++){
+       let f=v*.193+.128;
+       g.tri(at(f,-down*f+.04,l*.297),at(f+.182,-down*f-.09,l*.128),at(f+.326,-down*f-.186,l*.86),tint(shade,1.11),11);
+      }
       g.tri(mid,side,tip,shade,10);
       for(let k=0;k<3;k++){
        const v=k*.224+.21;
@@ -208,37 +232,52 @@ const Art=(()=>{
   const col=b===4?0x466552:b===1?(r>.6?0xbe8b42:0xc27e82):r>.71?0xac7438:r>.33?0x638248:0x81934e;
   function tuft(x,y,z,R,c){
    // Contorno irregular, sombra inferior e tufos que rompem a silhueta.
-   const count=9,low=[],high=[],tip=[x-.071,y+.652*R,z+.103];
+   const count=9,low=[],high=[],tip=[x-.071,y+.723*R,z+.103];
+   // Arredonda a luz da copa e mistura os brotos ao longo da borda.
+   function leafFace(a,b,d,color){
+    g.tri(a,b,d,color,10);
+    for(const [i,v] of [a,b,d].entries()){
+     const n=unit([v[0]-x,(v[1]-y)*1.52,v[2]-z]);
+     g.data.set(n,g.size-27+10*i);
+    }
+   }
    for(let i=0;i<count;i++){
-    const a=TAU*i/count,d=R*(.768+rand()*.414),u=sin(a)*d,v=cos(a)*d;
-    low.push([x+u,y+R*(rand()*.44-.318),z+v]);
-    high.push([x+.735*u,y+R*(.234+rand()*.3),z+.746*v]);
+    const a=TAU*i/count,d=R*(.812+rand()*.281),u=sin(a)*d,v=cos(a)*d;
+    low.push([x+u,y+R*(rand()*.24-.201),z+v]);
+    high.push([x+.735*u,y+R*(.343+rand()*.171),z+.746*v]);
    }
    for(let i=0;i<count;i++){
     const n=(i+1)%count,F=.834+.283*rand();
-    g.tri(low[i],low[n],[x+.02,y-R*.414,z],tint(c,.68*F),10);
-    g.tri(low[i],high[n],low[n],tint(c,F*.86),10);
-    g.tri(low[i],high[i],high[n],tint(c,F),10);
-    g.tri(high[i],tip,high[n],tint(c,F*1.19),10);
+    leafFace(low[i],low[n],[x+.02,y-R*.532,z],tint(c,.73*F));
+    leafFace(low[i],high[n],low[n],tint(c,F*.92));
+    leafFace(low[i],high[i],high[n],tint(c,F));
+    leafFace(high[i],tip,high[n],tint(c,F*1.132));
     const a=TAU*i/count;
     for(let l=0;l<3;l++){
      let point=l===2?high[i]:low[i],b=a+l*1.3-.451,sz=R*(.158+.194*rand()),u=sin(b)*sz,v=cos(b)*sz;
      const p=add(point,[-u*.48,.041,-v*.51]),q=add(point,[u,.39*sz,v]),mid=add(point,[.12*u,.21*sz,.12*v]);
      const color=tint(c,(l===2?1.31:1.049)*(.777+.387*rand()));
-     for(const side of [-1,1])g.tri(p,q,add(mid,[side*v*.511,-.21*sz,-side*u*.544]),side===1?color:tint(color,.86),11);
+     const vein=add(mid,[.16*u,.18*sz,.16*v]);
+     for(const side of [-1,1]){
+      const edge=add(mid,[side*v*.5,-.16*sz,-side*u*.5]);
+      g.tri(p,vein,edge,side===1?color:tint(color,.85),11);
+      g.tri(vein,q,edge,tint(color,side===1?1.1:.91),11);
+     }
+     if(l===1&&i%3===0)g.ball(...mid,.311*R,.243*R,.337*R,color,10,5,3);
     }
    }
   }
   for(let i=0;i<7;i++){
    const a=i*2.399+r*2,x=cos(a),z=sin(a),h=1.628+i*.329,L=1.65+.58*rand()-.12*i;
    const start=[-sw+.02,h,0],elbow=[.643*x,h+.474,.644*z],fork=[L*.713*x,h+.724,L*.711*z];
-   branch(start,elbow,.157-i*.008,.113,wood,6);branch(elbow,fork,.118,.071);
+   const bez=(u)=>start.map((v,k)=>v*(1-u)**2+2*elbow[k]*u*(1-u)+fork[k]*u*u);
+   g.thread([start,bez(.26),bez(.54),bez(.77),fork],[.164-i*.008,.141-i*.006,.116,.093,.073],wood,6,12);
    for(const j of [-1,1]){
     const off=.333+rand()*.343;
     const end=[x*L+z*off*j,h+.85+.508*rand(),z*L-x*off*j];
     branch(fork,end,.065,.027);
     const small=add(elbow,[x*.239+z*.417*j,.552+i*.039,z*.217-x*.427*j]);
-    branch(elbow,small,.049,.011,wood,4);
+    branch(bez(.55),small,.054,.011,wood,4);
     const c=tint(col,(.768+i*.042)+rand()*.154);
     tuft(end[0],end[1]+.353,end[2],.77+rand()*.506,c);
     if(b===4)for(let v=0;v<4;v++){
@@ -423,7 +462,7 @@ const Art=(()=>{
     g.ball(...fist,.098,.102,.096,hide,7,8,4);
     for(let q=0;q<3;q++)g.ball(fist[0],fist[1]+(q-1)*.045,fist[2]-.065,.077,.026,.036,0x5c3130,7,6,3);
     g.ball(fist[0]-j*.053,fist[1]+.051,fist[2]-.06,.046,.06,.046,saddle,7,6,3);
-    if(carry&&!swim)implement(g,tool,fist,pose.angles||[0,-.55,.082],.845,t);
+    if(carry&&!swim)implement(g,tool,fist,pose.angles||[0,-.55,.082],.845,t,pose);
    }
   });
  }
@@ -521,11 +560,16 @@ const Art=(()=>{
    for(let i=0;i<3;i++)g.log([0,.407+i*.057,0],[0,.427+i*.057,0],.099+i*.017,.103+i*.017,brass,9,9);
   }
  }
- function implement(g,k,point,angles=[0,-.32,.04],scale=1,t=0){
+ function implement(g,k,point,angles=[0,-.32,.04],scale=1,t=0,pose=null){
   if(!k||k==='hand')return;
   g.joint(point,...angles,()=>{
    g.piece('item-'+k,m=>itemModel(m,k));
    if(k==='torch')flames(g,t,.44,.52);
+   if(k==='staff'&&pose?.charge)(typeof module!=='undefined'?require('./atlasart'):AtlasArt).channel(g,pose,t);
+   if(k==='sword'&&pose?.tempered)for(const j of [-1,1]){
+    g.gem(j*.221,.28,0,.051,.121,.046,0x86dfef,9);
+    for(let i=0;i<4;i++)g.gem(0,.372+i*.155,j*.048,.032,.063,.018,0x88eaff,2,4);
+   }
   },scale);
  }
  function flames(g,t,s,y=0){
