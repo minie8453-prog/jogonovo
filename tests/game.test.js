@@ -30,7 +30,7 @@ test('cem sementes viáveis. Coleta sem ferramenta, machado e XP',()=>{
 test('validação de custos, piso, encaixe, suporte, persistência e passagem do dia',()=>{
  const {s,g,p}=prep();p.pitch=-.5;
  g.act(p,{op:'build',k:'floor',rot:0});ok.equal(Object.keys(s.base).length,0);
- p.bag={wood:30,stone:15,fiber:10,glass:5,iron:3};
+ g.act(p,{op:'use'});p.bag={wood:30,stone:15,fiber:10,glass:5,iron:3};
  for(let k of ['floor','wall','roof'])g.act(p,{op:'build',k,rot:0});
  ok.equal(Object.keys(s.base).length,3);ok.equal(p.bag.wood,23);
  g.act(p,{op:'build',k:'wall',rot:0});ok.equal(p.bag.wood,23);

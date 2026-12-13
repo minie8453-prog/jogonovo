@@ -1,5 +1,5 @@
 'use strict';
-const Simulation = (s,world,emit=()=>{})=>{
+const Simulation = (s,world,emit=()=>{},away=false)=>{
  const W=typeof World==='undefined'?require('./world.js'):World;
  const design=typeof Planning==='undefined'?require('./planning.js'):Planning;
  const {clamp,key,distance,recipes,tools,build,names,enough,pay,give,level}=W;
@@ -15,11 +15,24 @@ const Simulation = (s,world,emit=()=>{})=>{
  s.soil??={};world.apply(s.soil,s.base);
  const builder=design(s,world,W,players,need);
  const {plan,panel,pad,loose,footprint,nearBox}=builder;
+ // Só o anfitrião credita os pequenos materiais cobertos pela peça confirmada.
+ function clearLoose(p,b){
+  if(!pad(b)&&!loose(b.k))return '';
+  const box=footprint(b),items={};
+  world.near(b.x,b.z,3.05,n=>{
+   if(s.cut[n.id]||!['twig','pebble'].includes(n.k))return;
+   if(!nearBox(box,n.x,n.z,n.k==='twig'?.67:.461))return;
+   const k=n.k==='twig'?'wood':'stone';
+   s.cut[n.id]=s.day+4;give(p,k,2);items[k]=(items[k]||0)+2;
+  });
+  return Object.entries(items).map(([k,v])=>'  ·  +'+v+' '+names[k]).join('');
+ }
+ if(!away)for(const b of base())clearLoose(s.p,b);
  // A versão antiga usava outra distribuição. Preserve as bases e o ponto de retorno.
  if(legacy)for(const b of [...base(),{k:'arrival',x:s.p.x,z:s.p.z}]){
   const box=footprint(b,.14);
   world.near(b.x,b.z,3.45,n=>{
-   if(n.k!=='shop'&&nearBox(box,n.x,n.z,n.k==='tree'?.58:.81))s.cut[n.id]=s.day+1;
+   if(!s.cut[n.id]&&n.k!=='shop'&&nearBox(box,n.x,n.z,n.k==='tree'?.58:.81))s.cut[n.id]=s.day+1;
   });
  }
  function ground(x,z){
@@ -158,12 +171,13 @@ const Simulation = (s,world,emit=()=>{})=>{
   }
   if(op==='craft'||op==='build'){
    if(p.raid||!Object.hasOwn(recipes,k)||build.includes(k)!==(op==='build'))return;
+   let gathered='';
    if(op==='build'){
     if(!Number.isFinite(cmd.rot)||cmd.rot<0||cmd.rot>=4||!loose(k)&&!Number.isInteger(cmd.rot))return;
     const {n,why}=plan(p,k,cmd.rot);
     if(why)return say(p,why);
     if(k==='chest')n.bag={};
-    s.base[n.id]=n;
+    s.base[n.id]=n;gathered=clearLoose(p,n);
     if(pad(n))world.apply(s.soil,s.base);
     if(k==='fire')p.home=[n.x+1.25,n.z];
     if(k==='beacon')s.win=true;
@@ -172,7 +186,7 @@ const Simulation = (s,world,emit=()=>{})=>{
     give(p,k,1);if(tools.includes(k))p.tool=k;
    }
    pay(p,recipes[k]);p.xp+=8;
-   say(p,k==='beacon'?'O atlas está completo!':'+ '+names[k],'craft');return;
+   say(p,k==='beacon'?'O atlas está completo!':'+ '+names[k]+gathered,'craft');return;
   }
   const t=target(p);
   if(op==='fill'){

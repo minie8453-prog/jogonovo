@@ -68,7 +68,7 @@ function browser(){
 test('catálogos, atalhos, encaixe de parede, troca pelo mascate e retorno ao mundo salvo',()=>{
  const {run,events,el}=browser();
  const key=code=>events.keydown({code});
- run('game.p.bag={wood:21,stone:4};game.p.pitch=-.5');
+ run("game.sim.act(game.p,{op:'use'});game.p.bag={wood:21,stone:4};game.p.pitch=-.5");
  key('KeyB');assert.equal(run('section'),'build');
  run("action('filter:Abrigo');action('select:floor')");
  assert.match(el('panel').innerHTML,/Posicionar peça/);

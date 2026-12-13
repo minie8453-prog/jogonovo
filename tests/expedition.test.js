@@ -103,3 +103,15 @@ test('versões antigas preservam estruturas e mochila ao adotar o terreno editá
  s.base.bench={id:'bench',k:'bench',x:tree.x,y:tree.y,z:tree.z,h:1};
  Sim(s,w);assert.deepEqual(s.soil,{});assert.ok(s.base.bench&&s.cut[tree.id]);assert.equal(s.p.bag.fruit,2);
 });
+test('piso recolhe galhos e pedras que atravessariam as tábuas uma única vez',()=>{
+ const {p,s,g,w}=fixture();
+ g.act(p,{op:'build',k:'floor',rot:0});assert.deepEqual(s.cut,{});
+ g.act(p,{op:'use'});assert.equal(p.bag.wood,2);
+ g.act(p,{op:'build',k:'floor',rot:0});
+ assert.equal(p.bag.wood,0);assert.equal(p.bag.stone,4);assert.ok(s.base['g0,-1']);
+ const saved=JSON.parse(JSON.stringify(s));Sim(saved,W.make(saved.seed));
+ assert.equal(saved.p.bag.stone,4);
+ const prev={...saved,cut:{},p:W.player()};
+ Sim(prev,W.make(prev.seed));assert.equal(prev.p.bag.stone,4);assert.equal(prev.p.bag.wood,2);
+ w.near(0,-3,1.86,n=>{if(n.k==='twig'||n.k==='pebble')assert.ok(s.cut[n.id])});
+});
