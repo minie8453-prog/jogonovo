@@ -168,7 +168,7 @@ function Soft3D(canvas,transparent=false){
      }
      red+=rim+R*.076*day;green+=rim*.66+G*.047*day;blue+=rim*.41;
     }
-    let fog=(mode===1||mode===4||mode===13)?0:max(0,min(1,(sqrt(X*X+Y*Y+Z*Z)/e.dist-.26)*1.352));
+    let fog=(mode===1||mode===4||mode===13)?0:max(0,min(1,(sqrt(X*X+Y*Y+Z*Z)/e.dist-.35)*1.54));
     fog=min(1,fog*fog*(3-2*fog)*(1+rain*.42));
     let color=pack(red+(hr-red)*fog,green+(hg-green)*fog,blue+(hb-blue)*fog);
     if(mode===8){

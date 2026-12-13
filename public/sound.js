@@ -24,7 +24,39 @@ function ForestSound(){
   g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(volume,t+.012);g.gain.exponentialRampToValueAtTime(.0001,t+duration);
   o.connect(g).connect(vol);o.start(t);o.stop(t+duration+.05);
  }
+ function wash(freq,end,len,level,delay=0){
+  const buf=ac.createBuffer(1,Math.ceil(ac.sampleRate*len),ac.sampleRate),samples=buf.getChannelData(0);
+  for(let i=0;i<samples.length;i++)samples[i]=(Math.random()*2-1)*(1-i/samples.length)**2;
+  const f=ac.createBiquadFilter(),v=ac.createGain(),src=ac.createBufferSource(),start=ac.currentTime+delay;
+  src.buffer=buf;f.type='lowpass';f.frequency.setValueAtTime(freq,start);
+  f.frequency.exponentialRampToValueAtTime(end,start+len);v.gain.value=level;
+  src.connect(f).connect(v).connect(vol);src.start(start);
+ }
  function play(name){
+  if(!vol)return;
+  if(name?.startsWith('charge-')){
+   const freq=({energy:217,storm:88,ice:678,ember:130,mend:288,bloom:432,gale:375,well:106})[name.slice(7)];
+   if(freq){tone(freq,freq*2,.58,.066);tone(freq*1.5,freq*3,.45,.044,.11)}
+   return;
+  }
+  switch(name){
+   case 'cast-energy':tone(926,146,.44,.151,0,'triangle');tone(1390,508,.34,.086,.033);return;
+   case 'cast-storm':
+    wash(7300,180,.45,.67);wash(685,81,1.7,.91,.14);
+    for(let i=0;i<4;i++)tone(135-i*15,27,1,.26,i*.13,'triangle');return;
+   case 'cast-ice':
+    wash(8900,2100,.44,.18);
+    [1180,2370,1720,3190].forEach((f,i)=>tone(f,f*.95,.53,.076,i*.055));return;
+   case 'cast-ember':wash(1600,85,.91,.81);tone(225,42,.69,.302,0,'triangle');return;
+   case 'cast-mend':
+    for(let j=0;j<7;j++){wash(1100+j*346,381,.193,.31,j*.053);tone(189+j*36,89,.164,.127,j*.063,'triangle')}return;
+   case 'cast-gale':case 'gust':wash(395,3890,.396,.44);wash(4480,638,.48,.33,.208);return;
+   case 'cast-bloom':[440,554,659,880,1108].forEach((v,i)=>tone(v,v,.78,.103,i*.112));return;
+   case 'cast-well':tone(373,39,1.56,.13,0,'triangle');tone(77,450,1.7,.091);wash(1269,140,1.7,.35);return;
+   case 'bat':tone(628,3160,.24,.074,0,'triangle');tone(2671,1032,.31,.044,.193);wash(654,155,.61,.34);return;
+   case 'hex':tone(681,147,.57,.089,0,'sawtooth');return;
+   case 'quake':wash(1041,98,.663,.61);tone(118,32,.652,.261);return;
+  }
   if(typeof name==='string'&&name.startsWith('swish-')){
    if(!vol)return;
    let sharp=name==='swish-sword',len=sharp?.185:.231;

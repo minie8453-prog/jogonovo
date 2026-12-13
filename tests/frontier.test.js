@@ -81,16 +81,16 @@ test('Geada exige 2 s contínuos. Liberar antes cancela. Parede detém o projét
  advance(1,{channel:true});assert.equal(g.magic.shots[0].k,'ice');advance(14);
  assert.ok(m.frost>2.4);assert.equal(m.hp,87);
  s.base.b={k:'wall',x:0,z:-1.5,y:1.4,h:2.8,rot:0};
- advance(33);advance(80,{channel:true});advance(10);assert.equal(m.hp,87);
+ advance(33);advance(80,{channel:true});advance(10);assert.equal(m.hp,72); // somente os três pulsos da primeira lança
 });
 test('livro de quatro espaços, troca, custo da escriba e persistência',()=>{
  const {s,w,p,g}=setup();const v=w.land.nearest(0,0);
- Object.assign(p,{x:v.x+6,z:v.z-1,y:v.y,yaw:0,pitch:-.17,bag:{glass:13,stone:3}});
+ Object.assign(p,{x:v.x+6,z:v.z-1,y:v.y,yaw:0,pitch:-.17,bag:{glass:19,stone:3}});
  assert.equal(g.target(p).k,'sage');
  g.act(p,{op:'inscribe',k:'ice'});assert.deepEqual(p.known,[]);
  s.base.bench={k:'bench',x:0,z:0,y:1.4,h:1.4};g.act(p,{op:'inscribe',k:'ice'});
  p.bag.glass++;for(let k of A.runes)g.act(p,{op:'learn',k});
- assert.equal(p.known.length,5);assert.equal(p.slots.length,4);assert.equal(p.bag.glass,0);
+ assert.equal(p.known.length,7);assert.equal(p.slots.length,4);assert.equal(p.bag.glass,0);
  g.act(p,{op:'selectSpell',k:'gale'});assert.equal(p.spell,'energy');
  g.act(p,{op:'bind',k:'ice'});g.act(p,{op:'bind',k:'gale'});g.act(p,{op:'selectSpell',k:'gale'});
  const copy=JSON.parse(JSON.stringify(s));Sim(copy,W.make(s.seed));
@@ -99,7 +99,7 @@ test('livro de quatro espaços, troca, custo da escriba e persistência',()=>{
 });
 test('geometria de cada criatura, da vila e do carregamento é finita',()=>{
  const {p,w}=setup(),g=new Art.Mesh(),v=w.land.nearest(0,0);
- for(let i=0;i<6;i++)Atlas.beast(g,A.newMob(i,0,0,-2),p,.68);
+ for(let i=0;i<A.beasts.length;i++)Atlas.beast(g,A.newMob(i,0,0,-2),p,.68);
  w.near(v.x,v.z,18,n=>Atlas.landmark(g,n,true));
  Atlas.channel(g,{k:'staff',spell:'ice',charge:.815},2);
  assert.ok(g.a.length>6000&&g.a.every(Number.isFinite));

@@ -3,12 +3,14 @@
 const Arcana=(()=>{
  const {sin,cos,PI,floor,max,min,abs,hypot,round}=Math;
  const spells={
-  energy:{name:'Pulso',color:'#e5bbff',time:1.8,damage:86.4,desc:'Energia pura. Sempre disponível, sem ocupar espaço.'},
-  ice:{name:'Geada',color:'#82eaff',time:2,damage:59,desc:'Congela por 3 s a criatura atingida.',cost:{glass:2,stone:3}},
-  ember:{name:'Brasa',color:'#ff9059',time:1.65,damage:72,desc:'Explode no impacto. Atinge criaturas a até 3,5 m.',cost:{copper:2,wood:3}},
-  storm:{name:'Faísca',color:'#ffe387',time:1.45,damage:62,desc:'O raio salta para outra criatura a até 6 m.',cost:{iron:3,copper:1}},
-  mend:{name:'Seiva',color:'#94efaf',time:1.7,damage:0,desc:'Consome uma fruta e recupera 38 de vida.',cost:{fruit:5,fiber:4}},
-  gale:{name:'Rajada',color:'#9ab8ff',time:1.25,damage:48,desc:'Empurra e atordoa a criatura atingida.',cost:{fiber:3,glass:1}}
+  energy:{name:'Pulso',color:'#e5bbff',time:1.8,damage:86.4,cd:1,desc:'Energia pura. Sempre disponível, sem ocupar espaço.'},
+  ice:{name:'Geada',color:'#82eaff',time:2,damage:59,cd:4,desc:'Uma lança atravessa a fileira. Congela por 3 s, causa mais 5 de dano por segundo e deixa os alvos lentos por 2 s.',cost:{glass:2,stone:3}},
+  ember:{name:'Bola de fogo',color:'#ff9059',time:1.65,damage:72,cd:3,desc:'Explode ao tocar o alvo ou o chão. A onda de fogo causa 52 de dano aos demais alvos em um raio de 2,8 m.',cost:{copper:2,wood:3}},
+  storm:{name:'Tempestade',color:'#ffe387',time:5,damage:132,cd:30,radius:5,desc:'Uma chuva de raios cai no círculo de 5 m de raio. Mire no solo ou em uma criatura.',cost:{iron:3,copper:1}},
+  mend:{name:'Seiva',color:'#94efaf',time:1.7,damage:0,cd:9,radius:3.6,desc:'Raízes envolvem as criaturas em um raio de 3,6 m. Prendem por 6 s e interrompem o ataque.',cost:{fruit:5,fiber:4}},
+  gale:{name:'Rajada',color:'#9ab8ff',time:1.25,damage:48,cd:4,desc:'Um leque de vento empurra e atordoa os inimigos à frente, até 8 m.',cost:{fiber:3,glass:1}},
+  bloom:{name:'Aurora',color:'#ffd0ab',time:1.7,damage:0,cd:12,desc:'Consome uma fruta e restaura 38 de vida. Um aliado a até 5 m recupera 19.',cost:{fruit:4,fiber:2,glass:1}},
+  well:{name:'Vórtice',color:'#ca9bff',time:2.3,damage:32,cd:14,radius:4.6,desc:'Atrai as criaturas para o centro por 2 s. Combine com a bola de fogo.',cost:{iron:2,glass:3}}
  };
  const runes=Object.keys(spells).slice(1);
  const beasts=[
@@ -17,8 +19,20 @@ const Arcana=(()=>{
   {name:'Guardião de quartzo',hp:146,speed:1.21,hit:16,spell:'ice',gift:'iron'},
   {name:'Escorpião de cobre',hp:78,speed:1.8,hit:11,spell:'ember',gift:'copper'},
   {name:'Sapo de névoa',hp:86,speed:1.55,hit:9,spell:'storm',gift:'glass'},
-  {name:'Fiapo',hp:48,speed:1.64,hit:8,spell:'ice',gift:'glass'}
+  {name:'Fiapo',hp:48,speed:1.64,hit:8,spell:'ice',gift:'glass'},
+  {name:'Espadachim do poente',hp:122,speed:3.14,hit:17,spell:'gale',gift:'iron',range:2.54,wind:.59,delay:1.88},
+  {name:'Morcego-rei',hp:168,speed:3.5,hit:14,spell:'bloom',gift:'glass',range:6.6,wind:.58,delay:3.85},
+  {name:'Golem de basalto',hp:236,speed:1.16,hit:24,spell:'well',gift:'iron',range:3.4,wind:1.1,delay:3.5},
+  {name:'Bruxa do brejo',hp:102,speed:2.15,hit:13,spell:'storm',gift:'glass',range:14,wind:.94,delay:3.25},
+  {name:'Chacal das dunas',hp:69,speed:5.3,hit:9,spell:'ember',gift:'copper',range:1.82,wind:.23,delay:1.4}
  ];
+ function species(b,rock,night,u){
+  if(rock&&u<.52)return 8;
+  if(u>.97)return [3,0,6,9,1][b];
+  if(night&&u<.12)return 5;
+  if(night&&u<.44&&(b===1||b===2||b===4))return 7;
+  return u<.54?b:[6,7,2,10,9][b];
+ }
  const forge={diamond:1,iron:3,glass:1};
  function ready(p){
   if(!Array.isArray(p.known))p.known=[];
@@ -26,10 +40,11 @@ const Arcana=(()=>{
   p.known=[...new Set(p.known.filter(k=>runes.includes(k)))];
   p.slots=[...new Set(p.slots.filter(k=>p.known.includes(k)))].slice(0,4);
   if(!p.slots.includes(p.spell))p.spell='energy';
-  p.charge=0;p.latch=false;p.castCD=0;p.slow=0;
+  p.charge=0;p.latch=false;p.castCD=0;p.slow=0;p.gripped=false;p.toss=0;
+  p.cool=Object.fromEntries(Object.keys(spells).map(k=>[k,max(0,min(spells[k].cd,Number(p.cool?.[k])||0))]));
  }
  const melee=p=>p.tempered?56:36;
- const newMob=(type,x,y,z)=>({x,y,z,k:'mob',type,h:type===2?2.25:type===1?1.78:1.23,hp:beasts[type].hp,flash:0,clock:0,phase:Math.random()*6,timer:1.92});
+ const newMob=(type,x,y,z)=>({x,y,z,k:'mob',type,h:[1.23,1.78,2.25,1.23,1.23,1.23,2.35,1.19,3.27,2.35,1.38][type],hp:beasts[type].hp,flash:0,clock:0,phase:Math.random()*6,timer:1.92});
  function play(W,world,s,players,by,solid,ground,mobs,say,hurt,target){
   let shots=[],bursts=[],spawn=9;
   function learn(p,k){
@@ -66,6 +81,7 @@ const Arcana=(()=>{
   function hit(p,m,dmg){
    if(m.hp<=0)return;
    const b=beasts[m.type]||beasts[5];
+   if(m.carry!=null)drop(m);
    m.hp-=dmg;m.flash=.19;
    if(m.hp>0)return say(p,b.name+'  ·  −'+dmg.toLocaleString('pt-BR'),'hit');
    const i=mobs.indexOf(m);if(i>=0)mobs.splice(i,1);
@@ -73,32 +89,79 @@ const Arcana=(()=>{
    if(!p.raid&&!p.known.includes(b.spell)&&Math.random()<.27)return learn(p,b.spell);
    say(p,b.name+'  ·  +1 '+W.names[b.gift],'craft');
   }
-  function burst(q,k,end=null){
-   bursts.push({x:q.x,y:q.y,z:q.z,k,t:.38,end});
+  function burst(q,k,len=.48,r=1){
+   bursts.push({x:q.x,y:q.y,z:q.z,k,t:len,len,r,yaw:q.yaw||0});
+  }
+  function aimArea(p,enemies=mobs){
+   const f=cos(p.pitch),x=sin(p.yaw)*f,z=-cos(p.yaw)*f,y=sin(p.pitch);
+   let q;
+   for(let d=.5;d<26;d+=.25){
+    q={x:p.x+x*d,y:p.y+1.55+y*d,z:p.z+z*d};
+    const a=enemies.find(m=>W.distance(m,q)<.82&&q.y>=m.y&&q.y<=m.y+m.h+.23);
+    if(a&&!cover(q))return {x:a.x,y:ground(a.x,a.z)+.06,z:a.z};
+    if(cover(q)){q.x-=x*.28;q.z-=z*.28;break}
+   }
+   return {x:q.x,y:ground(q.x,q.z)+.06,z:q.z};
+  }
+  function clearPath(a,b){
+   const d=hypot(b.x-a.x,b.y-a.y,b.z-a.z);
+   for(let t=.21/d;t<1-.1/d;t+=.22/d)
+    if(cover({x:a.x+(b.x-a.x)*t,y:a.y+(b.y-a.y)*t,z:a.z+(b.z-a.z)*t}))return false;
+   return true;
+  }
+  function zone(p,k,q){
+   const spec=spells[k],r=spec.radius;
+   burst(q,k,k==='storm'?.94:k==='well'?2:1.14,r);
+   const near=m=>W.distance(m,q)<=r&&abs(m.y-q.y)<5&&clearPath({...q,y:q.y+.52},{...m,y:m.y+m.h*.5});
+   for(const m of [...mobs])if(near(m)){
+    if(k==='mend'){m.root=6;m.wind=0;m.rush=0;drop(m)}
+    if(k==='well'){m.pull=2;m.cx=q.x;m.cz=q.z}
+    if(spec.damage)hit(p,m,spec.damage);
+   }
+   const other=p===s.p?players()[1]:s.p;
+   if(players()[1]?.raid&&other&&near({...other,h:1.8})){
+    if(k==='mend')other.slow=3;
+    else hurt(other,spec.damage);
+   }
   }
   function cast(p,held,dt){
    p.castCD=max(0,(p.castCD||0)-dt);
+   for(const key in p.cool)p.cool[key]=max(0,p.cool[key]-dt);
    if(!held||p.tool!=='staff'||!p.bag.staff||p.swim){p.charge=0;p.latch=false;return}
-   if(p.castCD>0||p.latch||p.cd>.001)return;
    const k=p.slots.includes(p.spell)?p.spell:'energy',spec=spells[k];
+   if(p.castCD>1e-6||p.cool[k]>1e-6||p.latch||p.cd>.001)return;
    if(!p.charge){
-    if(k==='mend'&&!p.bag.fruit){p.latch=true;return say(p,'Seiva precisa de uma fruta.')}
-    say(p,'','channel');
+    if(k==='bloom'&&!p.bag.fruit){p.latch=true;return say(p,'Aurora precisa de uma fruta.')}
+    say(p,'','charge-'+k);
    }
    p.charge+=dt;
    if(p.charge+1e-8<spec.time)return;
-   p.charge=0;p.castCD=1;p.cd=.25;p.latch=true;p.casts=(p.casts||0)+1;
-   if(k==='mend'){
+   p.charge=0;p.castCD=1;p.cool[k]=spec.cd;p.cd=.25;p.latch=true;p.casts=(p.casts||0)+1;
+   say(p,'','cast-'+k);
+   if(k==='bloom'){
     if(!p.bag.fruit)return;
-    p.bag.fruit--;p.hp=min(100,p.hp+38);burst({...p,y:p.y+1.24},k);
-    return say(p,'Seiva • vida restaurada','cast');
+    p.bag.fruit--;
+    for(const a of players())if(a===p||!p.raid&&!a.raid&&W.distance(a,p)<=5){
+     a.hp=min(100,a.hp+(a===p?38:19));burst(a,k,1.22);
+    }
+    return;
+   }
+   if(spec.radius)return zone(p,k,aimArea(p));
+   if(k==='gale'){
+    burst({...p,y:p.y+1},k,.55,8);
+    for(const m of [...mobs,...(players()[1]?.raid?players().filter(a=>a!==p):[])]){
+     const d=W.distance(p,m)||.01,dx=(m.x-p.x)/d,dz=(m.z-p.z)/d;
+     if(d>8||dx*sin(p.yaw)-dz*cos(p.yaw)<.73||!clearPath({...p,y:p.y+1.5},{...m,y:m.y+.68}))continue;
+     if(m.k!=='mob'){hurt(m,spec.damage);continue}
+     drop(m);m.stun=.85;m.push=.27;m.dx=dx;m.dz=dz;hit(p,m,spec.damage);
+    }
+    return;
    }
    const f=cos(p.pitch);
-   shots.push({x:p.x,y:p.y+1.55,z:p.z,vx:sin(p.yaw)*f,vy:sin(p.pitch),vz:-cos(p.yaw)*f,k,guest:p!==s.p,life:34});
-   say(p,'','cast');
+   shots.push({x:p.x,y:p.y+1.55,z:p.z,vx:sin(p.yaw)*f,vy:sin(p.pitch),vz:-cos(p.yaw)*f,k,guest:p!==s.p,life:k==='ice'?22:34});
   }
   function cover(q){
-   if(q.y<=world.height(q.x,q.z)+.038)return true;
+   if(world.inside(q.x,q.y-.038,q.z))return true;
    const v=world.land.precinct(q.x,q.z);
    if(v&&[[6,-9],[-7,-7],[11,3],[-11,5]].some(([a,b])=>max(abs(q.x-v.x-a),abs(q.z-v.z-b))<2.9&&q.y<v.y+5.3))return true;
    let obstacle=false;
@@ -123,21 +186,23 @@ const Arcana=(()=>{
    }
    return false;
   }
+  const tagged=new WeakMap(),cold=new WeakMap();
   function impact(q,p,m){
    const k=q.k,dmg=spells[k].damage;
-   burst(q,k);
+   burst(q,k,k==='ember'?.68:.36,k==='ember'?2.8:1);
    if(m){
-    if(k==='ice')m.frost=3;
-    if(k==='gale'){m.frost=.82;m.push=.27;m.dx=q.vx;m.dz=q.vz}
+    if(k==='ice'){
+     m.frost=3;m.chill=5;m.wind=0;m.rush=0;drop(m);
+     cold.set(m,{p,left:3,time:0});
+    }
     hit(p,m,dmg);
    }
-   if(k==='ember'||k==='storm'&&m){
-    for(const a of [...mobs]){
-     if(m===a||hypot(q.x-a.x,q.y-a.y-.9,q.z-a.z)>(k==='ember'?3.5:6))continue;
-     const end={x:a.x,y:a.y+.88,z:a.z};
-     if(k==='storm')burst(q,k,end);
-     hit(p,a,k==='storm'?46:44);
-     if(k==='storm')break;
+   if(k==='ember'){
+    const victim=players()[1]?.raid?players().filter(a=>a!==p):[];
+    for(const a of [...mobs,...victim]){
+     const Y=a.y+min(.98,(a.h||1.8)*.55);
+     if(m===a||hypot(q.x-a.x,q.y-Y,q.z-a.z)>2.8||!clearPath(q,{...a,y:Y}))continue;
+     if(a.k==='mob')hit(p,a,52);else hurt(a,52);
     }
    }
   }
@@ -147,66 +212,157 @@ const Arcana=(()=>{
    for(const q of shots){
     const [owner,visitor]=players(),p=q.guest?visitor:owner;
     if(!p){q.life=0;continue}
-    for(let rest=dt*24;rest>0&&q.life>0;rest-=.125){
-     const step=min(.125,rest);
+    const seen=tagged.get(q)||new Set();tagged.set(q,seen);
+    for(let rest=dt*(q.enemy?9:q.k==='ember'?18:24);rest>0&&q.life>0;rest-=.12){
+     const step=min(.12,rest);
      q.life-=step;q.x+=step*q.vx;q.y+=step*q.vy;q.z+=step*q.vz;
-     if(cover(q)){impact(q,p,null);q.life=0;break}
-     const m=mobs.find(a=>hypot(q.x-a.x,q.z-a.z)<(a.type===2?.91:.68)&&q.y>a.y&&q.y<a.y+a.h+.34);
-     if(m){impact(q,p,m);q.life=0;break}
+     if(cover(q)||q.life<=0){
+      q.x-=step*q.vx;q.y-=step*q.vy;q.z-=step*q.vz;
+      if(q.enemy)burst(q,'hex');else impact(q,p,null);
+      q.life=0;break;
+     }
+     if(q.enemy){
+      for(const a of players())if(W.distance(q,a)<.53&&q.y>=a.y&&q.y<=a.y+1.88){
+       if(!by(a,'fire',4)&&!world.land.precinct(a.x,a.z,17))hurt(a,13);
+       burst(q,'hex');q.life=0;break;
+      }
+      continue;
+     }
+     const ice=q.k==='ice';
+     for(const m of [...mobs]){
+      if(seen.has(m)||q.y<m.y-.09||q.y>m.y+m.h+.34)continue;
+      const d=W.distance(q,m);
+      if(d<(ice?.83:m.type===2||m.type===8?.93:.68)){
+       seen.add(m);impact(q,p,m);
+       if(!ice){q.life=0;break}
+      }else if(ice&&d<1.15)m.chill=max(m.chill||0,2);
+     }
      const r=q.guest?owner:visitor;
-     if(visitor?.raid&&r&&W.distance(q,r)<.43&&q.y>=r.y&&q.y<r.y+1.94){
-      hurt(r,spells[q.k].damage);if(q.k==='ice')r.slow=2;
-      burst(q,q.k);q.life=0;
+     if(q.life>0&&visitor?.raid&&r&&!seen.has(r)&&W.distance(q,r)<.5&&q.y>=r.y&&q.y<r.y+1.94){
+      seen.add(r);hurt(r,spells[q.k].damage);if(ice)r.slow=3;
+      if(q.k==='ember')impact(q,p,null);else burst(q,q.k);
+      if(!ice)q.life=0;
      }
     }
    }
    shots=shots.filter(q=>q.life>0);
   }
+  function drop(m,toss=false){
+   if(m.carry==null)return;
+   const p=players()[m.carry];delete m.carry;m.lift=0;m.timer=4;
+   if(!p)return;
+   p.gripped=false;p.vy=toss?2.8:0;
+   if(toss){p.toss=.42;p.tx=m.dx;p.tz=m.dz;say(p,'O morcego soltou você!','gust')}
+  }
+  function protectedAt(a){
+   return by(a,'fire',4.8)||world.land.precinct(a.x,a.z,17);
+  }
+  function spawnPack(dt,night,party){
+   if((spawn-=dt)>0)return;
+   spawn=night?8+Math.random()*7:13+Math.random()*10;
+   if(mobs.length>=(night?7:4))return;
+   const p=party[floor(Math.random()*party.length)];
+   if(!night&&hypot(p.x,p.z)<26)return;
+   for(let j=0;j<9;j++){
+    const angle=Math.random()*2*PI,L=15+Math.random()*9,x=p.x+L*sin(angle),z=p.z+L*cos(angle);
+    if(world.land.precinct(x,z,23)||world.wet(x,z)||by({x,z},'fire',6))continue;
+    const nearby=mobs.filter(a=>hypot(a.x-x,a.z-z)<18);
+    if(nearby.some(a=>hypot(a.x-x,a.z-z)<4)||nearby.length>=3)continue;
+    const b=world.biome(x,z),rock=world.rocky(x,z);
+    let type=species(b,rock,night,Math.random());
+    const kinds=[...new Set(nearby.map(a=>a.type))];
+    if(kinds.length>=2&&!kinds.includes(type))continue;
+    if(kinds.includes(7)&&type===7||kinds.includes(8)&&type===8)continue;
+    const m=newMob(type,x,ground(x,z)+(type===7?2:0),z);
+    if(!solid(x,z,m)){mobs.push(m);break}
+   }
+  }
+  function attack(m,p,d,dx,dz){
+   const b=beasts[m.type];
+   m.recover=.46;m.timer=b.delay||2.7;
+   if(m.type===9){
+    const y=m.y+1.77,dy=p.y+1.08-y,len=hypot(d,dy);
+    shots.push({x:m.x,y,z:m.z,vx:dx*d/len,vy:dy/len,vz:dz*d/len,k:'hex',life:21,enemy:true});
+    return say(p,'','hex');
+   }
+   if(m.type===7){m.dx=dx;m.dz=dz;m.rush=.49;m.dove=true;return}
+   if(m.type===8){burst(m,'quake',.65,3.4);say(p,'','quake')}
+   if(d>(b.range||1.45)||abs(p.y-m.y)>2.5||p.immune>0||!clearPath({...m,y:m.y+1},{...p,y:p.y+1}))return;
+   hurt(p,b.hit);p.immune=max(p.immune,1.25);
+   if(m.type===4||m.type===8)p.slow=1.58;
+  }
   function tick(dt,night){
    fly(dt);
    const party=players();
-   if((spawn-=dt)<=0){
-    spawn=night?10+Math.random()*8:16+Math.random()*14;
-    if(mobs.length<(night?6:3)){
-     const p=party[floor(Math.random()*party.length)];
-     for(let j=0;j<6;j++){
-      const angle=Math.random()*2*PI,L=15+Math.random()*7,x=p.x+L*sin(angle),z=p.z+L*cos(angle);
-      if(!night&&hypot(p.x,p.z)<26||world.land.precinct(x,z,23)||world.wet(x,z)||by({x,z},'fire',6))continue;
-      const type=night&&Math.random()<.27?5:world.biome(x,z);
-      const m=newMob(type,x,ground(x,z),z);
-      if(!solid(x,z,m)){mobs.push(m);break}
+   spawnPack(dt,night,party);
+   for(const m of [...mobs]){
+    const b=beasts[m.type]||beasts[5],bat=m.type===7,mage=m.type===9;
+    const p=party.length===2&&W.distance(party[1],m)<W.distance(party[0],m)?party[1]:party[0];
+    const d=W.distance(m,p)||.01;
+    if(d>46||!night&&m.type===5){drop(m);mobs.splice(mobs.indexOf(m),1);continue}
+    const frost=cold.get(m);
+    if(frost){
+     frost.time+=dt;
+     if(frost.time>=1-1e-6){
+      frost.time-=1;if(!--frost.left)cold.delete(m);
+      hit(party.includes(frost.p)?frost.p:p,m,5);if(m.hp<=0)continue;
+     }
+    }
+    for(const key of ['root','chill','frost','stun','recover','rush','pull','push','flash','timer'])m[key]=max(0,(m[key]||0)-dt);
+    const frozen=m.frost||m.root||m.stun;
+    if(!frozen)m.clock+=dt;
+    const safe=protectedAt(m)||protectedAt(p);
+    if(m.carry!=null){
+     const v=party[m.carry];
+     if(!v||v.failed||!v.gripped||safe||frozen||v.immune>3){drop(m);continue}
+     m.lift+=dt;
+     const h=v.y+dt*3.5;
+     if(cover({x:v.x,z:v.z,y:h+2.1})||m.lift>1.05){drop(m,true);continue}
+     v.y=h;v.vy=0;m.y=h+1.73;m.x=v.x;m.z=v.z;continue;
+    }
+    const dx=(p.x-m.x)/d,dz=(p.z-m.z)/d;
+    m.yaw= Math.atan2(-dx,dz);
+    if(frozen){m.wind=0;m.rush=0;m.dove=false}
+    else if(m.wind>0){
+     m.wind=max(0,m.wind-dt);
+     if(!m.wind&&!safe)attack(m,p,d,dx,dz);
+    }else if(!safe&&!m.timer&&d<(b.range||1.45)-(bat?0:.12)){
+     m.wind=b.wind||.27;
+     if(bat)say(p,'','bat');
+    }
+    let speed=safe?-2.25:m.wind||m.recover?0:b.speed;
+    if(mage&&!safe&&!m.wind&&!m.recover)speed=d<5?-1.8:d<10?0:speed;
+    if(m.type===0||m.type===4)speed*=.28+1.75*max(0,sin(m.clock*5));
+    if(m.chill)speed*=.34;
+    if(!safe&&d<(bat?2.9:mage?0:b.range?b.range*.66:1)&&speed>0)speed=0;
+    let a=m.type===1?sin(m.clock*3)*.84:bat?.31*sin(m.clock*2):0;
+    let vx=speed*(dx*cos(a)-dz*sin(a)),vz=speed*(dz*cos(a)+dx*sin(a));
+    if(bat&&m.rush){vx=m.dx*14;vz=m.dz*14}
+    if(frozen)vx=vz=0;
+    if(m.pull&&!m.root){vx=(m.cx-m.x)*2.2;vz=(m.cz-m.z)*2.2}
+    if(m.push&&!m.root){vx=m.dx*14;vz=m.dz*14}
+    const x=m.x+vx*dt,z=m.z+vz*dt;
+    if((vx||vz)&&!solid(x,z,m)&&(!world.wet(x,z)||[1,4,5,7].includes(m.type))) {m.x=x;m.z=z}
+    const groundY=ground(m.x,m.z);
+    if(!bat)m.y=groundY;
+    else{
+     const altitude=m.root?.06:m.rush?.66:1.91+.34*sin(m.clock*3);
+     if(!m.frost)m.y+=min(1,dt*(m.rush?12:5))*(groundY+altitude-m.y);
+     if(!m.rush)m.dove=false;
+     if(m.dove&&W.distance(m,p)<1.48&&!safe&&abs(m.y-p.y)<2.08&&p.immune<=0&&!p.gripped&&clearPath({...m,y:m.y+.35},{...p,y:p.y+1.2})){
+      m.dove=false;m.rush=0;
+      const grab=Math.random()<.32&&!p.swim&&!p.toss;
+      hurt(p,b.hit);p.immune=max(p.immune,1.4);
+      if(grab&&!p.failed&&p.immune<3){
+       m.carry=party.indexOf(p);m.lift=0;p.gripped=true;
+       say(p,'Agarrado! Acerte o morcego para escapar.','bat');
+      }
      }
     }
    }
-   for(let j=mobs.length-1;j>=0;j--){
-    const m=mobs[j],b=beasts[m.type]||beasts[5];
-    const p=party.length===2&&W.distance(party[1],m)<W.distance(party[0],m)?party[1]:party[0];
-    let d=W.distance(m,p)||.01;
-    if(d>46||!night&&m.type===5){mobs.splice(j,1);continue}
-    m.frost=max(0,(m.frost||0)-dt);m.flash-=dt;
-    m.clock=(m.clock||0)+dt;m.timer=(m.timer||0)-dt;
-    const safe=by(m,'fire',5)||world.land.precinct(m.x,m.z,18);
-    const attack=m.timer<=0&&!safe&&d<10&&!m.frost;
-    if(attack){m.timer=3.7;m.rush=.62}
-    m.rush=max(0,(m.rush||0)-dt);
-    let speed=safe?-2.25:m.rush&&m.type!==2?b.speed*2.57:b.speed;
-    if(m.type===0||m.type===4)speed*=.2+1.72*max(0,sin(m.clock*5));
-    const a=m.type===1?sin(m.clock*3)*.84:0;
-    const dx=(p.x-m.x)/d,dz=(p.z-m.z)/d;
-    if(m.push>0||!m.frost&&(d>.94||safe)){
-     const x=m.x+(m.push>0?m.dx*14:speed*(dx*cos(a)-dz*sin(a)))*dt;
-     const z=m.z+(m.push>0?m.dz*14:speed*(dz*cos(a)+dx*sin(a)))*dt;
-     if(!solid(x,z,m)&&(!world.wet(x,z)||[1,4,5].includes(m.type))) {m.x=x;m.z=z}
-    }
-    m.push=max(0,(m.push||0)-dt);
-    m.y=ground(m.x,m.z);
-    if(!m.frost&&!safe&&!by(p,'fire',4)&&!world.land.precinct(p.x,p.z,17)&&d<(m.type===2?1.98:1.38)&&abs(p.y-m.y)<2.3&&p.immune<=0){
-     hurt(p,b.hit);p.immune=1.62;if(m.type===4)p.slow=1.58;
-    }
-   }
   }
-  return {action,cast,tick,hit,get shots(){return shots},get bursts(){return bursts}};
+  return {action,cast,tick,hit,aimArea,get shots(){return shots},get bursts(){return bursts}};
  }
- return {play,ready,spells,runes,forge,beasts,newMob,melee};
+ return {play,ready,spells,runes,forge,beasts,species,newMob,melee};
 })();
 if(typeof module!=='undefined')module.exports=Arcana;

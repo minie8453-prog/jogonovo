@@ -139,3 +139,15 @@ test('roda percorre o que está disponível, inclui comida, volta ao começo e r
  assert.equal(run('game.p.tool'),'pick');
  scroll(100,{ctrlKey:true});assert.equal(run('game.p.tool'),'pick');
 });
+test('Opções mantém o nível gráfico, o livro detalha recarga e a barra mostra o tempo restante',()=>{
+ const {run,el}=browser();
+ run("action('options');action('quality:2')");
+ assert.equal(run('opt.quality'),2);assert.equal(run('opt.low'),false);
+ assert.match(el('panel').innerHTML,/exigem WebGL/);run("scene.soft=false;options()");assert.match(el('panel').innerHTML,/volumétrica/);
+ run("action('quality:0')");
+ assert.equal(run('opt.low'),true);
+ run("back();action('magic:storm')");
+ assert.match(el('panel').innerHTML,/30 s de recarga/);
+ run("back();game.p.tool='staff';game.p.spell='storm';game.p.slots=['storm'];game.p.cool.storm=23.5;hud(game)");
+ assert.match(el('spellHUD').innerHTML,/Recarga 23,5 s/);
+});

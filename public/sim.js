@@ -38,12 +38,13 @@ const Simulation = (s,world,emit=()=>{},away=false)=>{
    if(!s.cut[n.id]&&n.k!=='shop'&&nearBox(box,n.x,n.z,n.k==='tree'?.58:.81))s.cut[n.id]=s.day+1;
   });
  }
- function ground(x,z){
+ function ground(x,z,y=Infinity){
   const f=s.base['g'+at(x,z)];
-  return f?f.y:world.wet(x,z)?max(-.94,world.height(x,z)):world.height(x,z);
+  return f?f.y:world.wet(x,z)?max(-.94,world.height(x,z)):world.local(x,z)?world.bounds(x,z,y)[0]:world.height(x,z);
  }
  function solid(x,z,p){
   let stop=false;
+  if(world.local(x,z)&&world.bounds(x,z,p.y)[1]<p.y+1.78)return true;
   world.near(x,z,4.63,n=>{
    if(s.cut[n.id]||p.y>n.y+n.h-.12)return;
    if(n.k==='cottage'&&abs(x-n.x)<3.08&&abs(z-n.z)<3.08)stop=true;
@@ -66,7 +67,14 @@ const Simulation = (s,world,emit=()=>{},away=false)=>{
   const f=clamp(+i.f||0,-1,1),a=clamp(+i.a||0,-1,1),len=hypot(f,a);
   if(Number.isFinite(i.yaw))p.yaw=i.yaw;
   if(Number.isFinite(i.pitch))p.pitch=clamp(i.pitch,-1.47,1.47);
-  const onGround=p.vy<=0&&p.y<=ground(p.x,p.z)+.045;
+  if(p.gripped){p.vy=0;p.grace=p.buffer=0;p.moving=false;return}
+  if(p.toss>0){
+   const travel=dt*p.toss*24;
+   p.toss=max(0,p.toss-dt);
+   const x=p.x+p.tx*travel,z=p.z+p.tz*travel;
+   if(!solid(x,z,p)&&ground(x,z,p.y)<p.y+.28){p.x=x;p.z=z}
+  }
+  const onGround=p.vy<=0&&p.y<=ground(p.x,p.z,p.y)+.045;
   p.grace=onGround?.134:max(0,(p.grace||0)-dt);
   if(i.jump&&!p.jumpHeld)p.buffer=.152;
   else p.buffer=max(0,(p.buffer||0)-dt);
@@ -80,20 +88,26 @@ const Simulation = (s,world,emit=()=>{},away=false)=>{
   if(p.slow>0){value*=.36;p.slow=max(0,p.slow-dt)}
   let dx=(sin(p.yaw)*f+cos(p.yaw)*a)*value,dz=(-cos(p.yaw)*f+sin(p.yaw)*a)*value;
   if(len){
-   if(ground(p.x+dx,p.z)<p.y+.68&&!solid(p.x+dx,p.z,p))p.x+=dx;
-   if(ground(p.x,p.z+dz)<p.y+.68&&!solid(p.x,p.z+dz,p))p.z+=dz;
+   if(ground(p.x+dx,p.z,p.y)<p.y+.68&&!solid(p.x+dx,p.z,p))p.x+=dx;
+   if(ground(p.x,p.z+dz,p.y)<p.y+.68&&!solid(p.x,p.z+dz,p))p.z+=dz;
    p.walk+=dt*(run?14:9);
   }
   p.moving=!!len;
-  let h=ground(p.x,p.z);
+  let h=ground(p.x,p.z,p.y);
   p.swim=h<-.45&&world.wet(p.x,p.z);
   if(onGround&&len&&p.vy<=0&&p.y-h<.37)p.y=h;
+  const ceiling=world.local(p.x,p.z)?world.bounds(p.x,p.z,p.y)[1]:Infinity;
   p.vy-=dt*18;p.y+=dt*p.vy;
+  if(p.y+1.78>ceiling){p.y=ceiling-1.78;p.vy=min(0,p.vy)}
   if(p.y<=h){p.y=h;p.vy=0}
   let roof=s.base['r'+at(p.x,p.z)];
   if(roof&&p.y>roof.y+.91){p.y=roof.y+.91;p.vy=min(p.vy,0)}
  }
  function target(p,objects=mobs,other=p===s.p?guest:s.p){
+  if(p.gripped){
+   const bat=objects.find(m=>m.carry!=null&&distance(p,m)<.9);
+   if(bat)return bat;
+  }
   let best=null,score=1e4;
   function consider(n,k=n.k){
    if(n.k==='cottage')return;
@@ -145,27 +159,31 @@ const Simulation = (s,world,emit=()=>{},away=false)=>{
   if(blocked)return say(p,'Libere o solo antes de escavar.');
   if(world.river(x,z)<.67)return say(p,'Afaste-se um pouco da água.');
   if(fill){
-   if(p.tool!=='shovel'||!d)return say(p,'Use a pá em uma escavação.');
+   if(p.tool!=='shovel'||!d&&!world.local(x,z))return say(p,'Use a pá em uma escavação.');
    const item=['soil','sand','clay','stone'].find(k=>p.bag[k]>0);
    if(!item)return say(p,'Recolha terra ou pedra para aterrar.');
-   if(!world.scoop(x,z,true))return say(p,'Mire no centro da escavação.');
+   if(players().some(q=>hypot(q.x-x,q.z-z)<.7&&q.y+1.8>t.y&&q.y<t.y+1.28&&world.bounds(q.x,q.z,q.y)[1]<Infinity))return say(p,'Saia da cavidade para aterrar.');
+   if(!world.scoop(x,z,true,t.y))return say(p,'Mire no centro da escavação.');
    p.bag[item]--;return say(p,'Aterro • −1 '+names[item],'earth');
   }
   if(t.kind==='bed')return say(p,'Rocha matriz • limite de profundidade.');
   if(t.kind==='soft'&&p.tool!=='shovel')return say(p,t.label+' • Equipe a pá (6).');
   if(t.kind==='hard'&&!['pick','hammer'].includes(p.tool))return say(p,t.label+' • Use a picareta (3).');
-  const loot={};
+  const loot={};let next=t;
   for(let j=0;j<(p.tool==='hammer'?2:1);j++){
-   const l=world.layer(x,z);
+   const l=next;
    if(l.kind==='bed'||l.kind!==t.kind)break;
+   if(!world.scoop(l.gx,l.gz,false,l.y))break;
    if(!l.fill)p.xp+=l.mat==='diamond'?18:l.mat==='stone'||l.kind==='soft'?1:5;
    const count=['iron','copper'].includes(l.mat)?2:1;
    give(p,l.mat,count);loot[l.mat]=(loot[l.mat]||0)+count;
-   world.scoop(x,z);
+   next=world.groundRay(p,5.2);
+   if(!next||next.kind!==t.kind||hypot(next.x-x,next.z-z,next.y-t.y)>.88)break;
   }
-  const next=world.layer(x,z);
+  if(!Object.keys(loot).length)return;
+  next??=world.layer(x,z);
   const msg=Object.entries(loot).map(([id,n])=>'+'+n+' '+names[id]).join(' · ');
-  say(p,msg+'  •  '+(next.d*.5).toLocaleString('pt-BR')+' m  ·  '+next.label,t.kind==='soft'?t.mat==='sand'?'sand':'earth':t.mat==='stone'?'stone':'vein');
+  say(p,msg+'  •  '+(next.meters??next.d*.5).toLocaleString('pt-BR')+' m  ·  '+next.label,t.kind==='soft'?t.mat==='sand'?'sand':'earth':t.mat==='stone'?'stone':'vein');
  }
  function need(p,k){
   if(tools.includes(k)&&p.bag[k])return 'Você já tem este item.';
@@ -180,8 +198,8 @@ const Simulation = (s,world,emit=()=>{},away=false)=>{
   p.hp=round((p.hp-amount)*10)/10;p.immune=.6;say(p,'−'+amount.toLocaleString('pt-BR')+' de vida','hurt');
   if(p.hp>0)return;
   if(p.raid){p.failed=true;return}
-  p.hp=100;p.food=70;p.immune=7;p.vy=0;
-  [p.x,p.z]=p.home;p.y=ground(p.x,p.z);
+  p.gripped=false;p.toss=0;p.charge=0;p.hp=100;p.food=70;p.immune=7;p.vy=0;
+  [p.x,p.z]=p.home;p.y=ground(p.x,p.z,p.y);
   say(p,'Você voltou ao acampamento.','return');
  }
  function act(p,cmd){
@@ -244,7 +262,7 @@ const Simulation = (s,world,emit=()=>{},away=false)=>{
    if(t.k==='window'){
     t.k='wall';give(p,'fiber',1);return say(p,'Janela retirada. Parede restaurada.','wood');
    }
-   if(panel(t)&&base().some(b=>b.k==='roof'&&distance(b,t)<1.6))return say(p,'Remova o telhado antes.');
+   if(builder.detaches(t))return say(p,'Esse trecho ficaria sem apoio. Desmonte o telhado a partir da borda.');
    delete s.base[t.id];if(pad(t))world.apply(s.soil,s.base);for(let [k,v] of Object.entries(recipes[t.k]))give(p,k,floor(v/2));
    if(t.k==='fire'&&hypot(p.home[0]-t.x,p.home[1]-t.z)<2)p.home=[0,0];
    return say(p,'Peça desmontada.','hit');

@@ -26,9 +26,9 @@ test('camadas, sons, profundidade máxima e persistência dos veios',()=>{
  for(let i=0;i<5;i++)use('shovel');
  assert.equal(p.bag.soil,3);assert.equal(p.bag.clay,1);assert.equal(w.depth(0,0),4);
  assert.equal(g.target(p).kind,'hard');
- use('pick');use('hammer');assert.equal(w.depth(0,0),7);
+ use('pick');use('hammer');assert.equal(w.depth(0,0),8);
  assert.equal(g.target(p).mat,'iron');use('hammer');
- assert.equal(p.bag.iron,4);assert.equal(w.depth(0,0),9);
+ assert.equal(p.bag.iron,4);assert.equal(w.depth(0,0),11);
  for(const name of ['stone','earth','vein'])assert.ok(sounds.includes(name));
  assert.ok(w.stamp(0,0)&&w.stamp(-1,-1));
  const copy=JSON.parse(JSON.stringify(s)),restore=W.make(copy.seed);

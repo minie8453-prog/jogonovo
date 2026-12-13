@@ -82,7 +82,7 @@ function server(){
   res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('Referrer-Policy','no-referrer');
   const url=req.url.split('?')[0];
   if(req.method==='GET'||req.method==='HEAD'){
-   if(url==='/health')return reply(res,{ok:true,game:'avesso-3d',version:'0.4.0'});
+   if(url==='/health')return reply(res,{ok:true,game:'avesso-3d',version:'0.5.0'});
    let f=files.get(url==='/'?'/index.html':url);
    if(!f)return reply(res,{},404);
    res.writeHead(200,{'content-type':f.type+'; charset=utf-8','cache-control':'no-cache'});return res.end(f.data);

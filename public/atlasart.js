@@ -1,6 +1,7 @@
 'use strict';
 const AtlasArt=(()=>{
- const {sin,cos,PI,max,min,abs,atan2}=Math;
+ const fauna=typeof Fauna==="undefined"?require("./fauna"):Fauna;
+ const {sin,cos,sqrt,PI,max,min,abs,atan2}=Math;
  const A=typeof Arcana==='undefined'?require('./arcana'):Arcana;
  const art=typeof Art==='undefined'?require('./models'):Art;
  const dark=0x392c30,timber=0x644235,honey=0xde9846,light=0xffda81,steel=0x4e5865,bone=0xffebbc;
@@ -132,10 +133,11 @@ const AtlasArt=(()=>{
   return true;
  }
  function beast(g,m,p,t){
+  if(m.type>=6){fauna.body(g,m,p,t);status(g,m,t);return}
   const a=m.frost?0:t,phase=m.phase||0,s=sin(5*a+phase),hop=max(0,s)*.34;
   const hue=(col)=>m.flash>0?0xffdfab:m.frost?0x6fa6b2:col;
   const type=m.type;
-  g.place(m.x,m.y+(type===1?1.26+.158*s:type===4||type===0?hop:type===2?.05*abs(s):.012),m.z,atan2(m.x-p.x,p.z-m.z));
+  g.place(m.x,m.y+(type===1?1.26+.158*s:type===4||type===0?hop:type===2?.05*abs(s):.012),m.z,m.yaw??atan2(m.x-p.x,p.z-m.z));
   function eyes(w,h,z,color){
    for(const j of [-1,1]){
     g.ball(j*w,h,z,.083,.119,.065,0x162333,7,6,4);
@@ -201,32 +203,147 @@ const AtlasArt=(()=>{
   }else{
    g.place(m.x,m.y+.22+.123*sin(t*4),m.z,atan2(p.x-m.x,m.z-p.z));art.fiapo(g,t,m.flash>0);
   }
-  if(m.frost)for(let i=0;i<7;i++)g.gem(.58*sin(i),.31+.137*cos(t*3+i),.58*cos(i),.093,.353,.096,0xa2dede,2,4);
+  status(g,m,t);
+ }
+ function circle(g,pt,r,c,time=0,span=PI*2,segments=24,width=.035){
+  const pos=(a,d)=>[pt[0]+sin(a)*d,pt[1],pt[2]+cos(a)*d];
+  for(let i=0;i<segments;i++){
+   const a=time+i*span/segments,b=a+span/segments;
+   g.quad(pos(a,r),pos(b,r),pos(b,r+width),pos(a,r+width),c,2);
+  }
+ }
+ function status(g,m,t){
+  if(!m.root&&!m.frost&&!m.chill&&!m.wind)return;
+  g.place(m.x,m.y,m.z);
+  const b=A.beasts[m.type],r=m.type===8?1.06:.59;
+  if(m.wind&&[6,7,8,9].includes(m.type)){
+   const k=1-m.wind/b.wind;
+   if(m.type===8)circle(g,[0,.077,0],3.4,0xff793d,0,PI*2,32,.036+.078*k);
+   if(m.type===7||m.type===6)for(const j of [-1,1])g.gem(j*.56,m.h+.08,0,.045,.24*k,.045,0xff833c,2,4);
+  }
+  if(m.root){
+   const h=m.h*.72*min(1,(6.05-m.root)*2.45,m.root*3);
+   for(let j=0;j<3;j++){
+    const pt=i=>[r*sin(i*.62+j*2.094),h*i/12+.04,r*cos(i*.62+j*2.094)];
+    for(let i=0;i<12;i++){
+     const v=pt(i);
+     g.log(v,pt(i+1),.092-.004*i,.087-.004*i,i%3?0x39773a:0x69ad41,5);
+     if(!(i%3))g.tri(v,pt(i+1),[v[0]*1.43,v[1]+.319,v[2]*1.43],0xa2ff6c,2);
+    }
+   }
+  }
+  if(m.frost||m.chill)for(let i=0;i<9;i++){
+   const h=m.frost?.48+.22*sin(i*4):.072;
+   g.gem(r*sin(i*.698),h*.78,r*cos(i*.698),h*.39,h,h*.3,i%2?0x87daff:0xc5fbff,2,5);
+  }
+ }
+ function bolt(g,base,h,j,t){
+  let last=base;
+  for(let i=1;i<=12;i++){
+   const u=i/12,a=17*i+9*j+Math.floor(t*15),w=min(.088,h*.042)*(1-.61*u);
+   const q=[base[0]+sin(a)*min(.63,h*.16)+u*min(1.27,h*.23),base[1]+u*h,base[2]+min(.42,h*.12)*cos(1.2*a)];
+   g.log(last,q,w,w*.88,i%3?0xfff7cb:0xadcbff,4,2);
+   if(h>2&&i%4===2)g.log(q,[q[0]+1.28*sin(a),q[1]-1.72,q[2]+cos(a)],w*.63,0,0xffd774,4,2);
+   last=q;
+  }
  }
  function spells(g,game,t,fires){
   g.place();
-  for(const q of (game.away?game.shots:game.sim?.magic?.shots)||[]){
-   const c=glow(q.k);
-   g.ball(q.x,q.y,q.z,.165,.165,.165,0xf4ffff,2);
-   for(let i=0;i<16;i++){
-    const d=i*.088,h=.08*(1-i/17),a=i*2.4+t*8;
-    g.gem(q.x-d*q.vx+.144*sin(a),q.y-d*q.vy+.132*cos(a),q.z-d*q.vz+.114*sin(a),h,h,h,c,2,4);
+  const p=game.p,spec=A.spells[p.spell];
+  if(spec?.radius&&p.charge>0&&p.tool==='staff'){
+   const q=game.sim.magic.aimArea(p,game.mobs),r=spec.radius,c=glow(p.spell);
+   const point=(i,d)=>{
+    const a=i*PI/24,x=q.x+sin(a)*d,z=q.z+cos(a)*d;
+    return [x,game.sim.ground(x,z)+.089,z];
+   };
+   for(let i=0;i<48;i++){
+    g.quad(point(i,r),point(i+.83,r),point(i+.83,r+.069),point(i,r+.069),c,2);
+    if(i%6===0)g.gem(...point(i,r),.048,.13+.24*p.charge/spec.time,.048,c,2,4);
    }
-   if(fires.length<16)fires.push(q.x,q.y,q.z,q.k==='ember'?3:-2.61);
+   circle(g,[q.x,q.y+.087,q.z],r*p.charge/spec.time,c);
   }
-  for(const effect of (game.away?game.bursts:game.sim?.magic?.bursts)||[]){
-   const c=glow(effect.k),u=1-effect.t/.38;
-   if(effect.end)g.log([effect.x,effect.y,effect.z],[effect.end.x,effect.end.y,effect.end.z],.056,.037,c,4,2);
-   for(let i=0;i<23;i++){
-    let a=i*2.41,r=u*(effect.k==='ember'?3:1.34),h=.081*(1-u);
-    g.gem(effect.x+r*cos(a),effect.y+.7*r*sin(1.6*a),effect.z+r*sin(a),h,2*h,h,c,2,4);
+  for(const q of (game.away?game.shots:game.sim?.magic?.shots)||[]){
+   const c=q.enemy?0xd358fc:glow(q.k);
+   g.place(q.x,q.y,q.z,atan2(-q.vx,q.vz));
+   g.joint([0,0,0],0,-Math.asin(max(-1,min(1,q.vy))),t*7,()=>{
+    if(q.k==='ice'){
+     g.log([0,0,-.42],[0,0,.95],.183,0,0xb1f7ff,6,2);
+     for(let i=0;i<5;i++){
+      const a=i*1.257;
+      g.log([.24*sin(a),.24*cos(a),-.86],[0,0,.42],.072,0,i%2?0x69c6ff:0xeaffff,4,2);
+      g.tri([0,0,-.41],[.19*sin(a),.19*cos(a),-.63],[.03*sin(a),.03*cos(a),-1.86],0x72bcff,2);
+     }
+    }else if(q.k==='ember'){
+     g.ball(0,0,0,.347,.34,.4,0xffab3a,2);
+     for(let i=0;i<13;i++){
+      const a=i*2.4,r=.267+.055*sin(i+t*32);
+      g.log([r*sin(a),r*cos(a),.05],[.163*sin(a),.163*cos(a),-.63-.812*abs(sin(i+t*16))],.134,0,i%3?0xff5421:0xffda60,5,2);
+     }
+    }else{
+     g.gem(0,0,0,.186,.189,.32,q.enemy?0x742a8c:0xf4ffff,2);
+     for(let i=0;i<16;i++){
+      const d=i*.088,h=.08*(1-i/17),a=i*1.06+t*8;
+      g.gem(.206*sin(a),.206*cos(a),-d,h,h,h*1.5,c,2,4);
+     }
+    }
+   });
+   if(fires.length<16)fires.push(q.x,q.y,q.z,q.k==='ember'?4:-2.61);
+  }
+  g.place();
+  for(const e of (game.away?game.bursts:game.sim?.magic?.bursts)||[]){
+   const {x,y,z,k}=e,c=k==='hex'?0xee66ff:k==='quake'?0xffaf59:glow(k),u=1-e.t/(e.len||.38),r=e.r||1;
+   if(k==='storm'){
+    for(let j=0;j<8;j++){
+     if(u<j*.071||u>j*.071+.4)continue;
+     const a=j*2.4,d=j?sqrt(j/8)*r:0,X=x+d*sin(a),Z=z+d*cos(a),v=[X,game.sim.ground(X,Z)+.08,Z];
+     bolt(g,v,15,j,t);circle(g,v,.36+.96*(u-j*.071),c);
+    }
+    if(fires.length<16)fires.push(x,y+1.9,z,-8*(1-u));
+   }else if(k==='mend'){
+    for(let j=0;j<16;j++){
+     const a=j*2.4,X=x+sin(a)*r*sqrt(j/16),Z=z+cos(a)*r*sqrt(j/16),Y=game.sim.ground(X,Z);
+     const h=sin(PI*u)*(.6+.56*cos(a));
+     g.thread([[X,Y,Z],[X+.32*sin(a),Y+h*.56,Z],[X+.33,Y+h,Z+.36*cos(a)]],[.147,.083,.013],0x67af39,5);
+     g.gem(X+.33,Y+h,Z+.36*cos(a),.086,.142,.086,c,2,4);
+    }
+   }else if(k==='gale'){
+    for(let j=0;j<5;j++)circle(g,[x,y-.63+.34*j,z],r*u+.175*j,c,PI-e.yaw-.75,1.5,16,.101*(1-u));
+   }else if(k==='well'||k==='bloom'){
+    for(let i=0;i<22;i++){
+     const a=i*2.4+t*4,s=(u*2+i*.045)%1,d=k==='well'?r*(1-s):.73;
+     const X=x+d*cos(a),Z=z+d*sin(a),Y=y+s*1.9;
+     g.gem(X,Y,Z,.069,.114,.073,c,2,4);
+     if(k==='bloom')g.box(X,Y,Z,.21,.04,.045,c,2);
+     else g.log([X,Y,Z],[x+d*cos(a-.35),Y-.04,z+d*sin(a-.35)],.055,.003,0x914ed5,4,2);
+    }
+   }else{
+    if(k==='quake'||k==='ember')circle(g,[x,y+.062,z],r*u,c,0,2*PI,28,.14*(1-u));
+    if(k==='ember'&&fires.length<16)fires.push(x,y+.5,z,9*(1-u));
+    for(let i=0;i<32;i++){
+     const a=i*2.4,h=(i+.5)/16-1,d=r*sqrt(u)*sqrt(1-h*h),s=(k==='ember'?.33:.104)*(1-u);
+     const X=x+d*cos(a),Y=y+(k==='quake'?sin(PI*u)*.5:r*sqrt(u)*h),Z=z+d*sin(a);
+     if(k==='ember')g.gem(X,Y,Z,s,1.72*s,s,i%3?0xff5120:0xffc744,2);
+     else g.gem(X,Y,Z,s,(k==='ice'?4:1.5)*s,s,c,2,4);
+    }
    }
   }
  }
  function channel(g,pose,t){
   if(!pose?.charge||pose.k!=='staff')return;
   const c=glow(pose.spell),r=.061+.135*pose.charge;
-  g.gem(0,.813,0,r,r*1.15,r,c,2,8);
+  if(pose.spell==='storm'){
+   for(let i=0;i<3;i++)bolt(g,[r*sin(t+i*2),.66,r*cos(t+i*2)],.52*pose.charge,i,t);
+  }else if(pose.spell==='ice'){
+   for(let i=0;i<6;i++)g.log([0,.813,0],[r*1.62*cos(i*PI/3+t),.813+r*1.62*sin(i*PI/3+t),0],.034,0,c,4,2);
+  }else if(pose.spell==='ember'){
+   g.ball(0,.82,0,r,r,r,0xffb32c,2);
+   for(let i=0;i<7;i++)g.log([0,.812,0],[r*sin(i),.885+r*(1.53+.55*sin(t*14+i)),r*cos(i)],r*.61,0,0xff5427,4,2);
+  }else if(pose.spell==='mend'){
+   for(let j=0;j<3;j++)for(let i=0;i<9;i++){
+    const v=k=>[r*sin(k*.44+j*2+t),.445+.079*k,r*cos(k*.44+j*2+t)];
+    g.log(v(i),v(i+1),.025,.017,i%3?0x71bf54:c,4,2);
+   }
+  }else g.gem(0,.813,0,r,r*1.15,r,c,2,8);
   for(let i=0;i<30;i++){
    const a=i*2.399+5*t,h=(i/30+t*1.61)%1,b=.081+.269*(1-h)*pose.charge;
    const s=.01+.027*h;

@@ -46,7 +46,7 @@ const info={diamond:'Abaixo de 6 metros. Mais frequente na Serra Azul. Leve ao f
  glass:'Cristais raros do brejo e das camadas mais profundas.',
  hand:'Use E para recolher galhos, frutas e pedras soltas.',
  axe:'Derruba árvores de uma vez. Dano 20.',pick:'Extrai ferro, cobre e vidro de lua. Dano 12.',torch:'Luz portátil. Equipe à noite.',stew:'Perto do fogo. Recupera fome e vida.',sword:'Cortes alternados. Dano 36 e alcance maior.',
- fire:'Cura, cozinha e marca seu novo ponto de retorno.',floor:'Fundação de 3 × 3 m. Encaixe na borda de outro piso. Os pilares se ajustam ao solo.',wall:'Encaixa na borda de um piso. R gira a peça.',door:'Encaixa no piso. Use E para abrir ou fechar.',roof:'Cobre uma fundação e protege da chuva.',bridge:'Estenda da margem até a outra ponta do rio.',
+ fire:'Cura, cozinha e marca seu novo ponto de retorno.',floor:'Fundação de 3 × 3 m. Encaixe na borda de outro piso. Os pilares se ajustam ao solo.',wall:'Encaixa na borda de um piso. R gira a peça.',door:'Encaixa no piso. Use E para abrir ou fechar.',roof:'Mire no piso ou na borda do telhado. Uma parede sustenta as peças ligadas pelas laterais.',bridge:'Estenda da margem até a outra ponta do rio.',
  bench:'Libera receitas avançadas enquanto estiver neste mundo.',chest:'Posição livre. Segure R para girar. Apenas a madeira pode ser saqueada.',gate:'Abra seu mundo, receba um amigo ou procure uma fenda.',beacon:'Descubra os cinco biomas. Acenda o Farol e preserve o atlas.'};
 const key=(x,z)=>x+','+z;
 const distance=(a,b)=>hypot(a.x-b.x,a.z-b.z);
@@ -124,11 +124,137 @@ function make(seed,protectedAreas=[]){
   const i=floor(x/2)*2,j=floor(z/2)*2,a=(x-i)/2,b=(z-j)/2;
   return coarse(i,j,peak)*(1-max(a,b))+coarse(i+2,j+2,peak)*min(a,b)+coarse(a>b?i+2:i,a>b?j:j+2,peak)*abs(a-b);
  }
- function amount(x,z,peak=0){
+ function legacyAmount(x,z,peak=0){
   return min(24,oldDepth(x,z,peak)+(brushes.size?displaced(x,z,peak):0));
  }
- const depth=(x,z)=>round(amount(x,z));
- function scoop(x,z,fill=false){
+ // Escavação local. Os registros antigos continuam como superfície inicial.
+ // O terceiro campo da chave é a altura do impacto, em metros.
+ const cuts=new Map(),R=.625;
+ function indexCut(id){
+  const [x,z,y]=id.split(',').map(Number);
+  for(let i=floor((x-R-.23)/2);i<=floor((x+R+.23)/2);i++)
+   for(let j=floor((z-R-.23)/2);j<=floor((z+R+.23)/2);j++){
+    const k=key(i,j);
+    if(!cuts.has(k))cuts.set(k,[]);
+    cuts.get(k).push({id,x,y,z});
+   }
+ }
+ const local=(x,z)=>cuts.size?cuts.get(cell(x,z)):null;
+ const virgin=(x,z)=>plane(x,z)+oldDepth(x,z)*.5;
+ // Seções verticais de uma superelipsoide com fundo arredondado.
+ function column(x,z,includeFill=false){
+  const top=oldHeight(x,z),list=local(x,z);
+  if(!list)return {top,air:[]};
+  const bed=virgin(x,z)-12,air=[];
+  for(const c of list){
+   if(!holes[c.id][0]&&!includeFill)continue;
+   const d=((x-c.x)**2+(z-c.z)**2)/(R*R);
+   if(d>=1)continue;
+   const h=R*sqrt(sqrt(1-d*d));
+   if(c.y-h>=top||c.y+h<=bed)continue;
+   air.push([max(bed,c.y-h),c.y+h]);
+  }
+  air.sort((a,b)=>a[0]-b[0]);
+  const merged=[];
+  for(const a of air){
+   const prev=merged.at(-1);
+   if(prev&&a[0]<=prev[1]+.0001)prev[1]=max(prev[1],a[1]);
+   else merged.push(a);
+  }
+  return {top,air:merged};
+ }
+ function bounds(x,z,y=Infinity){
+  const {top,air}=column(x,z);
+  let floorY=top;
+  for(const [lo,hi] of air){
+   if(hi>=top-.0001)floorY=lo;
+   else if(y>=lo-.68&&y<hi)return [lo,hi];
+  }
+  return [floorY,Infinity];
+ }
+ const height=(x,z)=>bounds(x,z)[0];
+ function field(col,y){
+  let f=y-col.top;
+  for(const [a,b] of col.air)f=max(f,min(y-a,b-y));
+  return f;
+ }
+ function inside(x,y,z){
+  if(!local(x,z))return y<oldHeight(x,z);
+  return field(column(x,z),y)<0;
+ }
+ const amount=(x,z,peak=0)=>{
+  if(!local(x,z))return legacyAmount(x,z,peak);
+  const {top,air}=column(x,z,!!peak),end=air.at(-1);
+  return clamp(2*(virgin(x,z)-(end&&end[1]>=top-.0001?end[0]:top)),0,24);
+ };
+ const depth=(x,z)=>min(24,floor(amount(x,z)+.0001));
+ function layerAt(x,y,z){
+  const d=clamp(floor((virgin(x,z)-y)*2+.002),0,24);
+  const fill=local(x,z)?.some(c=>!holes[c.id][0]&&hypot(c.x-x,c.y-y,c.z-z)<R*.88);
+  return layer(x,z,d,fill);
+ }
+ function scoop(x,z,fill=false,y=height(x,z)){
+  const list=local(x,z),dist=c=>hypot(c.x-x,c.y-y,c.z-z);
+  if(fill){
+   const near=list?.filter(c=>holes[c.id][0]&&dist(c)<.88).sort((a,b)=>dist(a)-dist(b))[0];
+   if(near){holes[near.id][0]=0;mark(near.x,near.z);return true}
+   return legacyScoop(x,z,true);
+  }
+  if(y<=virgin(x,z)-11.999)return false;
+  // Restaurar o mesmo recorte não produz outro veio.
+  const back=list?.find(c=>!holes[c.id][0]&&dist(c)<R*.88);
+  if(back){holes[back.id][0]=1;mark(back.x,back.z);return true}
+  if(layerAt(x,y,z).fill)return legacyScoop(x,z);
+  const id=[x,z,y].map(v=>v.toFixed(3)).join(',');
+  if(holes[id])return false;
+  holes[id]=[1,1];indexCut(id);mark(x,z);return true;
+ }
+ function normalAt(x,y,z){
+  const val=(a,b,c)=>field(column(x+a,z+c),y+b);
+  const e=.056,v=[val(e,0,0)-val(-e,0,0),val(0,e,0)-val(0,-e,0),val(0,0,e)-val(0,0,-e)];
+  const l=hypot(...v);return l?v.map(q=>q/l):[0,1,0];
+ }
+ // Marching tetrahedra só nos cubos junto à superfície ou aos cortes.
+ function shell(X,Z,draw){
+  const cols=Array.from({length:11},(_,i)=>Array.from({length:11},(_,j)=>{
+   const x=X+i/5,z=Z+j/5;
+   return {...column(x,z),x,z,base:virgin(x,z)};
+  }));
+  const tetra=[[0,1,3,7],[0,3,2,7],[0,2,6,7],[0,6,4,7],[0,4,5,7],[0,5,1,7]];
+  const cross=(a,b)=>{
+   const t=a[4]/(a[4]-b[4]);
+   return [mix(a[0],b[0],t),mix(a[1],b[1],t),mix(a[2],b[2],t),clamp(mix(a[3],b[3],t),0,24)];
+  };
+  for(let i=0;i<10;i++)for(let j=0;j<10;j++){
+   const block=[cols[i][j],cols[i+1][j],cols[i][j+1],cols[i+1][j+1]];
+   if(block.every(c=>!c.air.length)){
+    const point=c=>[c.x,c.top,c.z,2*(c.base-c.top)];
+    const [a,b,d,c]=block.map(point);
+    draw([a,c,b]);draw([a,d,c]);continue;
+   }
+   const lo=min(...block.map(c=>c.air[0]?.[0]??c.top)),hi=max(...block.map(c=>c.top));
+   const slice=h=>block.map(c=>[c.x,h,c.z,2*(c.base-h),field(c,h)]);
+   let prev=slice(floor((lo-.001)*5)/5);
+   for(let k=floor((lo-.001)*5)+1;k<=Math.ceil(hi*5);k++){
+    const row=slice(k/5),v=prev.concat(row);prev=row;
+    if(v.every(p=>p[4]<0)||v.every(p=>p[4]>=0))continue;
+    for(const tet of tetra){
+     const a=[],b=[];
+     for(const n of tet)(v[n][4]<0?a:b).push(v[n]);
+     if(!a.length||!b.length)continue;
+     if(a.length===2){
+      const u=cross(a[0],b[0]),w=cross(a[1],b[1]);
+      draw([u,cross(a[1],b[0]),w]);draw([u,w,cross(a[0],b[1])]);
+     }else{
+      const [one,three]=a.length===1?[a,b]:[b,a];
+      draw(three.map(q=>cross(one[0],q)));
+     }
+    }
+   }
+  }
+ }
+
+ function legacyScoop(x,z,fill=false){
   if(fill){
    const best=brushes.get(cell(x,z))?.filter(p=>holes[p.id][0]&&hypot(x-p.x,z-p.z)<.96)
     .sort((a,b)=>hypot(a.x-x,a.z-z)-hypot(b.x-x,b.z-z))[0];
@@ -157,8 +283,8 @@ function make(seed,protectedAreas=[]){
    for(const id of new Set([...Object.keys(holes),...Object.keys(soil)])){
     if(String(soil[id])!==String(holes[id]))mark(...id.split(',').map(Number));
    }
-   holes=soil;brushes.clear();
-   for(const id of Object.keys(soil))if(id.includes('.'))indexStroke(id);
+   holes=soil;brushes.clear();cuts.clear();
+   for(const id of Object.keys(soil))if(id.split(',').length===3)indexCut(id);else if(id.includes('.'))indexStroke(id);
   }
   // O corte de um talude é reversível. Não converte a encosta em minério grátis.
   let next=new Map();
@@ -174,8 +300,8 @@ function make(seed,protectedAreas=[]){
    if(grades.get(id)!==next.get(id))mark(...id.split(',').map(Number));
   grades=next;
  }
- function layer(x,z,d=depth(x,z)){
-  const fill=d<round(amount(x,z,1))&&d>=depth(x,z);
+ function layer(x,z,d=depth(x,z),back=false){
+  const fill=back||d<round(legacyAmount(x,z,1))&&d>=round(legacyAmount(x,z));
   x=round(x/2)*2;z=round(z/2)*2;
   const b=biome(x,z),q=hash(x,z,seed+313),sand=b===3||river(x,z)<1.32;
   const crust=(b===2?1:b===4?4:3)+floor(q*2);
@@ -203,18 +329,18 @@ function make(seed,protectedAreas=[]){
  function wet(x,z){return river(x,z)<.48&&height(x,z)<0}
  function groundRay(p,reach=5.6){
   const dx=sin(p.yaw),dz=-cos(p.yaw),slope=Math.tan(p.pitch);
-  let x,z,y,h;
-  for(let d=.035;d<=reach;d+=.065){
-   x=p.x+dx*d;z=p.z+dz*d;y=p.y+1.55+slope*d;h=height(x,z);
-   if(y<=h){
-    let lo=max(0,d-.065),hi=d;
+  const step=.083*cos(p.pitch);let x,z,y;
+  for(let d=step*.5;d<=reach;d+=step){
+   x=p.x+dx*d;z=p.z+dz*d;y=p.y+1.55+slope*d;
+   if(inside(x,y,z)){
+    let lo=max(0,d-step),hi=d;
     for(let j=0;j<9;j++){
      const m=(lo+hi)*.5;
-     if(p.y+1.55+slope*m>height(p.x+dx*m,p.z+dz*m))lo=m;else hi=m;
+     if(!inside(p.x+dx*m,p.y+1.55+slope*m,p.z+dz*m))lo=m;else hi=m;
     }
-    x=p.x+hi*dx;z=p.z+hi*dz;y=height(x,z);
+    x=p.x+hi*dx;z=p.z+hi*dz;y=p.y+1.55+slope*hi;
     const gx=+x.toFixed(3),gz=+z.toFixed(3);
-    return {x,y,z,gx,gz,id:key(gx,gz),dist:hi,...layer(gx,gz)};
+    return {x,y,z,gx,gz,id:key(gx,gz),dist:hi,meters:round(clamp(virgin(x,z)-y,0,12)*100)/100,normal:normalAt(x,y,z),...layerAt(gx,y,gz)};
    }
    if(y>p.y+6)break;
   }
@@ -231,7 +357,7 @@ function make(seed,protectedAreas=[]){
   if(!brushes.size)return y;
   return y-.5*min(24-oldDepth(x,z),displaced(x,z));
  }
- function height(x,z){
+ function oldHeight(x,z){
   if(!fine(x,z))return plane(x,z);
   const i=floor(x*5),j=floor(z*5),u=x*5-i,v=z*5-j;
   return surfacePoint(i/5,j/5)*(1-max(u,v))+surfacePoint((i+1)/5,(j+1)/5)*min(u,v)+surfacePoint((u>v?i+1:i)/5,(u>v?j:j+1)/5)*abs(u-v);
@@ -293,14 +419,14 @@ function make(seed,protectedAreas=[]){
    for(let j=floor((z-r)/SIZE);j<=floor((z+r)/SIZE);j++)
     for(let n of chunk(i,j))if((x-n.x)**2+(z-n.z)**2<=r*r)fn(n);
  }
- return {seed,land,rocky,biome,river,elev:surfacePoint,plane,height,fine,amount,scoop,chunk,near,cache,apply,edit,depth,natural,layer,wet,groundRay,stamp:(x,z)=>dirty.get(key(x,z))||0};
+ return {seed,land,rocky,biome,river,elev:surfacePoint,plane,height,local,shell,bounds,inside,layerAt,fine,amount,scoop,chunk,near,cache,apply,edit,depth,natural,layer,wet,groundRay,stamp:(x,z)=>dirty.get(key(x,z))||0};
 }
 function player(name='Nico',color=0){
  return {name,color,x:0,y:1.4,z:0,yaw:0,pitch:-.415,vy:0,hp:100,food:90,energy:100,xp:0,bag:{fruit:2},tool:'hand',seen:[0],home:[0,0],walk:0,cd:0,immune:4,swim:false};
 }
 const validAreas=a=>a==null||Array.isArray(a)&&a.every(pt=>Array.isArray(pt)&&pt.length===2&&pt.every(Number.isFinite));
 function validSoil(obj){
- return !obj||typeof obj==='object'&&!Array.isArray(obj)&&Object.entries(obj).every(([id,q])=>/^(?:-?\d+,-?\d+|-?\d+\.\d{3},-?\d+\.\d{3})$/.test(id)&&Array.isArray(q)&&q.length===2&&q[0]<=q[1]&&q.every(v=>Number.isInteger(v)&&v>=0&&v<=24));
+ return !obj||typeof obj==='object'&&!Array.isArray(obj)&&Object.entries(obj).every(([id,q])=>/^(-?\d+\.\d{3},-?\d+\.\d{3},-?\d+\.\d{3}|-?\d+,-?\d+|-?\d+\.\d{3},-?\d+\.\d{3})$/.test(id)&&Array.isArray(q)&&q.length===2&&q[0]<=q[1]&&q.every(v=>Number.isInteger(v)&&v>=0&&v<=24));
 }
 function fresh(seed,title,name,color){
  return {seed,title,protectedAreas:[],p:player(name,color),cut:{},soil:{},base:{},time:210,rain:0,weather:85+hash(seed,12)*165,day:1};

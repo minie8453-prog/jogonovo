@@ -188,3 +188,13 @@ body:has(#sheet:not([hidden])) #toast{bottom:2vh}
 .charge{height:4px;background:#435263;border-radius:6px;margin:7px 0}
 .charge i{background:var(--glow);box-shadow:0 0 9px var(--glow);display:block;height:100%;border-radius:inherit}
 @media(max-width:870px){.runeBook{grid-template-columns:1fr}.runeBook .runeCard{padding:10px 2px}.runeBook .runeCard small{font-size:11px}}
+
+.runeSlots span{position:relative}
+.runeSlots em{position:absolute;inset:-2px;display:grid;place-items:center;background:#071119b8;border-radius:4px;font:bold 13px Arial;color:#fff}
+.quality{border:0;padding:0;margin:20px 0 12px}
+.quality legend{color:#f7daa4;font-size:16px;padding:0;margin:0 0 12px}
+.quality>div{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.quality button{padding:13px 3px;justify-content:center;font-size:14px}
+.quality button[aria-pressed=true]{background:#274d46;color:#fff0bb;border-color:#ecc07e;box-shadow:inset 0 -2px #ecc07e}
+.quality p{font-size:14px;min-height:3em;line-height:1.5;margin:10px 0;color:#c6d8d5}
+@media(min-width:871px){.runeGrid{grid-template-columns:repeat(4,minmax(0,1fr))}.runeCard b{font-size:16px}}

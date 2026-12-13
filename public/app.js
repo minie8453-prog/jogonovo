@@ -7,6 +7,7 @@ const esc=v=>String(v).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const read=(key,d)=>{try{return JSON.parse(localStorage.getItem('avesso3.'+key))??d}catch{return d}};
 const write=(key,data)=>{try{localStorage.setItem('avesso3.'+key,JSON.stringify(data));return true}catch{return false}};
 const opt=read('options',{name:'Nico',color:0,low:false,volume:.52,sens:2.3,third:false});
+opt.quality=opt.low?0:opt.quality===2?2:1;
 let slots=read('slots',[]),game=null,link=null,scene=null,section='',pageBefore='',held={},swing=false,drag=false,slot='',toastTimer,lastHUD=0,lastSound=0,damage=0;
 const audio=ForestSound(),view=$('view');
 const art={
@@ -132,13 +133,18 @@ function pause(){
  btn('back','Voltar ao jogo','play','primary')+(!v?btn('save','Salvar agora','book')+btn('backup','Baixar cópia do mundo','home'):'')+
  (a?btn('portal','Minha sala • '+link.code,'gate'):'')+btn('options','Opções','settings')+btn('guide','Guia de campo','book')+btn('quit',v?'Sair sem extrair':'Salvar e voltar ao início','exit')+'</div>');
 }
+const levels=[
+ ['Econômico','Até 30 quadros por segundo. Grama próxima e sombras simples.'],
+ ['Equilibrado','Grama até 18 m, sombras dinâmicas e feixes suaves de luz.'],
+ ['Alto','Grama até 24 m, vegetação detalhada, luz volumétrica mais precisa e horizonte ampliado.']
+];
 function options(){
- modal('options','Opções','<label>Volume<input id="volume" type="range" min="0" max="100" value="'+round(opt.volume*100)+'"></label><label>Sensibilidade do mouse<input id="sens" type="range" min="5" max="50" value="'+round(opt.sens*10)+'"></label><label class="row">Modo econômico<input id="low" type="checkbox" '+(opt.low?'checked':'')+'></label><p>Reduz resolução, distância de visão e efeitos de sombra. Limita o jogo a 30 quadros por segundo.</p><label class="row">Câmera em terceira pessoa<input type="checkbox" id="third" '+((game?.third??opt.third)?'checked':'')+'></label>'+btn('back','Concluir','','primary action'));
+ modal('options','Opções','<label>Volume<input id="volume" type="range" min="0" max="100" value="'+round(opt.volume*100)+'"></label><label>Sensibilidade do mouse<input id="sens" type="range" min="5" max="50" value="'+round(opt.sens*10)+'"></label><fieldset class="quality"><legend>Qualidade gráfica</legend><div>'+levels.map(([title,desc],i)=>'<button data-do="quality:'+i+'" aria-pressed="'+(i===opt.quality)+'">'+title+'</button>').join('')+'</div><p>'+(scene?.soft?'Modo de compatibilidade ativo. Sombras e feixes de luz exigem WebGL.':levels[opt.quality][1])+'</p></fieldset><label class="row">Câmera em terceira pessoa<input type="checkbox" id="third" '+((game?.third??opt.third)?'checked':'')+'></label>'+btn('back','Concluir','','primary action'));
 }
 function guide(){
  const help=[['W A S D','Andar e nadar'],['Mouse','Olhar ao redor. Se a câmera estiver livre, clique na cena ou arraste.'],['Shift • Espaço','Correr e pular'],['E • Clique','Interagir ou coletar. Clique também ataca.'],['I • C • B','Inventário, fabricação e construções'],['R • X','Girar a prévia e desmontar uma peça sua'],['Roda do mouse','Percorrer itens disponíveis. Em construção, mudar de peça.'],['1 a 8 • F','Equipar item e comer'],['6 • Q','Pá e aterro. Clique para escavar.'],['G • Z','Grimório e troca de feitiço'],['8 • Clique','Cajado. Segure o clique até completar a carga.'],['V • M','Alterar câmera e abrir o atlas'],['Esc • P','Fechar menu ou pausar']];
  modal('guide','Guia de campo','<p>Recolha o galho e a pedra à frente. Abra C, fabrique um machado e derrube árvores. A picareta extrai ferro das rochas prateadas e vidro de lua dos cristais azuis.</p>'+help.map(([k,v])=>'<div class="row line"><kbd>'+k+'</kbd><small>'+v+'</small></div>').join('')+
- '<h3>Escavações</h3><p>A pá remove terra, argila e areia. Quando aparecer rocha, troque para a picareta ou a marreta. A mina chega a 12 m de profundidade. Cave em degraus para deixar uma rampa de saída. Com a pá, use Q para devolver material ao buraco.</p><h3>As vilas</h3><p>O atlas (M) indica a vila mais próxima. Procure Ivo para melhorar a espada e Lia para aprender feitiços. As criaturas de cada bioma também podem deixar runas. Na Serra Azul, procure diamantes entre 6 e 11 m de profundidade.</p><h3>Um lugar para voltar</h3><p>Escolha uma peça em B. Olhe para o chão, alinhe a prévia e clique. Verde permite construir. Use o botão direito para cancelar. Galhos e pedras soltas sob a peça vão para sua mochila. Mire perto da borda para estender o piso ou encaixar uma parede. Depois de erguer a bancada, escolha Janela e clique numa parede pronta. O baú aceita posição livre e giro contínuo com R. Chegue perto do fogo para se curar e espantar os Fiapos da noite. O telhado reduz a fome na chuva.</p><h3>A outra margem</h3><p>O mascate de toldo listrado troca materiais. Procure o primeiro em X −8, Z −8. Para viajar, construa uma bancada, erga o Tear e use E nele. Um convite permite cooperar. Fendas abertas permitem invasões com combate e saque de até três madeiras do baú. Retorne usando E no Tear.</p><p>Solo funciona sem rede após carregar. Durante o online, mantenha a aba aberta e visível. Jogue com teclado e mouse.</p>'+btn('back','Entendi','','primary action'));
+ '<h3>Escavações</h3><p>A pá remove terra, argila e areia. Quando aparecer rocha, troque para a picareta ou a marreta. A mina chega a 12 m de profundidade. Um golpe abre um recorte de até 62,5 cm na altura da mira. Cave em degraus para deixar uma rampa de saída. Com a pá, use Q para devolver material ao buraco.</p><h3>As vilas</h3><p>O atlas (M) indica a vila mais próxima. Procure Ivo para melhorar a espada e Lia para aprender feitiços. As criaturas de cada bioma também podem deixar runas. Na Serra Azul, procure diamantes entre 6 e 11 m de profundidade.</p><h3>Um lugar para voltar</h3><p>Escolha uma peça em B. Olhe para o chão, alinhe a prévia e clique. Verde permite construir. Use o botão direito para cancelar. Galhos e pedras soltas sob a peça vão para sua mochila. Mire perto da borda para estender o piso ou encaixar uma parede. Depois de erguer a bancada, escolha Janela e clique numa parede pronta. O baú aceita posição livre e giro contínuo com R. Chegue perto do fogo para se curar e espantar os Fiapos da noite. Apoie o primeiro telhado em uma parede. Mire no piso ou na borda de outra peça para cobrir o vão.</p><h3>A outra margem</h3><p>O mascate de toldo listrado troca materiais. Procure o primeiro em X −8, Z −8. Para viajar, construa uma bancada, erga o Tear e use E nele. Um convite permite cooperar. Fendas abertas permitem invasões com combate e saque de até três madeiras do baú. Retorne usando E no Tear.</p><p>Solo funciona sem rede após carregar. Durante o online, mantenha a aba aberta e visível. Jogue com teclado e mouse.</p>'+btn('back','Entendi','','primary action'));
 }
 function bag(){Catalog.inventory()}
 function book(isBuild){Catalog.catalog(isBuild)}
@@ -287,6 +293,7 @@ function action(id){
   case 'options':options();break;
   case 'guide':guide();break;
   case 'turn':scene.turn();break;
+  case 'quality':opt.quality=Number(k);opt.low=opt.quality===0;write('options',opt);options();break;
   case 'color':opt.color=Number(k);document.querySelectorAll('.swatch').forEach((b,i)=>b.classList.toggle('sel',i===opt.color));break;
   case 'sound':opt.volume=opt.volume?0:.52;audio.wake(opt.volume);write('options',opt);lobby();break;
   case 'craft':book(false);break;
@@ -327,7 +334,7 @@ document.addEventListener('input',e=>{
  const t=e.target;
  if(t.id==='sens')opt.sens=t.value/10;
  if(t.id==='volume'){opt.volume=t.value/100;audio.wake(opt.volume)}
- if(t.id==='low')opt.low=t.checked;
+
  if(t.id==='third'){opt.third=t.checked;if(game)game.third=opt.third}
  write('options',opt);
 });
@@ -462,7 +469,7 @@ function hud(g){
  else if(g.snack)hint='<kbd>Clique</kbd> Comer '+names[active].toLowerCase();
  else if(t?.k==='ground'){
   const correct=t.kind==='soft'?p.tool==='shovel':t.kind==='hard'&&['pick','hammer'].includes(p.tool);
-  hint='<strong>'+t.label+'</strong> &nbsp; · &nbsp; '+(t.d*.5).toLocaleString('pt-BR')+' m<br><small>'+
+  hint='<strong>'+t.label+'</strong> &nbsp; · &nbsp; '+(t.meters??t.d*.5).toLocaleString('pt-BR')+' m<br><small>'+
    (t.kind==='bed'?'Limite de escavação':correct?'Clique para escavar':t.kind==='soft'?'Pá (6)':'Picareta (3)')+
    (p.tool==='shovel'&&t.d?' &nbsp; · &nbsp; Q para aterrar':'')+'</small>';
  }

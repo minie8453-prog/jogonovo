@@ -31,7 +31,8 @@ precision highp float;
 varying vec3 P,N,C,S;
 varying float M;
 uniform vec3 eye,sun,light,horizon;
-uniform float pass,time,dist,day,dusk,rain,lit;
+uniform float pass,time,dist,day,dusk,rain,lit,shafts;
+uniform vec3 center;
 uniform sampler2D shade;
 uniform vec4 fires[4];
 float rand2(vec2 p){
@@ -44,6 +45,30 @@ float fieldNoise(vec2 p){
 float shadow(vec2 p){
  vec2 c=texture2D(shade,p).rg;
  return step(S.z*.5+.497,c.x+c.y/255.);
+}
+// Integra a luz na névoa entre a câmera e o primeiro objeto. A copa das
+// árvores, os edifícios e o relevo interrompem os feixes no mapa de sombras.
+vec3 scattering(vec3 dir,float ds){
+ float phase=pow(max(0.,dot(dir,sun)),4.);
+ float path=min(ds,21.);
+ vec3 axis=normalize(cross(vec3(0.,1.,0.),sun)),other=cross(sun,axis);
+ vec3 v=eye-center;
+ vec3 first=vec3(dot(v,axis),dot(v,other),-.45*dot(v,sun))/23.;
+ vec3 delta=(S-first)*(path/ds);
+ float jitter=.24+.52*rand2(gl_FragCoord.xy);
+ float air=0.;
+ for(int i=0;i<11;i++){
+  if(float(i)>=shafts)break;
+  float t=(float(i)+jitter)/shafts;
+  vec3 q=first+t*delta;
+  if(max(abs(q.x),abs(q.y))>.985)continue;
+  vec2 ref=texture2D(shade,q.xy*.5+.5).rg;
+  float open=step(q.z*.5+.499,ref.x+ref.y/255.);
+  float mist=1.-smoothstep(1.,10.,v.y+dir.y*path*t);
+  air+=open*(.32+.68*mist);
+ }
+ float scatter=(.019+.19*phase)*(1.-.79*rain)*path*.069*air/shafts;
+ return scatter*mix(vec3(.44,.68,1.),mix(vec3(1.,.901,.575),vec3(1.,.624,.251),dusk),day);
 }
 void main(){
  if(pass>0.){
@@ -88,8 +113,8 @@ void main(){
   float cover=fieldNoise(P.xz*.038+time*vec2(.015,.008));
   sh*=1.-.258*smoothstep(.46,.77,cover);
  }
- vec3 ambient=mix(vec3(.23,.31,.53),vec3(.64,.711,.801),day)*(.865+n.y*.119);
- vec3 rgb=base*(ambient+light*(.09+max(0.,dot(n,sun))*.739)*sh);
+ vec3 ambient=mix(vec3(.19,.258,.492),vec3(.531,.642,.764),day)*(.865+n.y*.119);
+ vec3 rgb=base*(ambient+light*(.09+max(0.,dot(n,sun))*.785)*sh);
  if(material==2.)rgb=C*1.16;
  if(material==7.||material==9.){
   vec3 view=normalize(v);
@@ -137,11 +162,12 @@ void main(){
   vec4 l=fires[i];vec3 d=l.xyz-P;
   rgb+=(l.w>0.?vec3(1.,.47,.112):vec3(.069,.75,1.))*(base+.14)*abs(l.w)/(2.8+dot(d,d)*1.42);
  }
- float fog=smoothstep(.239,1.,ds/dist);
- fog+=smoothstep(5.,dist*.82,ds)*(.058+rain*.129);
- if(material!=2.)rgb=mix(rgb,vec3(dot(rgb,vec3(.299,.587,.114))),.067);
+ float fog=smoothstep(.354,1.,ds/dist);
+ fog+=smoothstep(5.,dist*.82,ds)*(.031+rain*.111);
+ if(material!=2.)rgb=mix(rgb,vec3(dot(rgb,vec3(.299,.587,.114))),-.061);
  rgb=rgb*(1.048-.147*rain)+vec3(.008,.014,.021);
  rgb=mix(rgb,horizon,min(1.,fog*(1.+.42*rain)));
+ if(shafts>.5&&lit>.5&&ds>.62&&material!=2.)rgb+=scattering(-v/ds,ds)*(1.-.68*fog);
  gl_FragColor=vec4(rgb,1.);
 }`;
 const skyV=`attribute vec2 v;varying vec2 uv;void main(){uv=v;gl_Position=vec4(v,.99999,1.);}`;
@@ -160,12 +186,13 @@ float noise(vec2 p){
 void main(){
  vec3 ray=normalize(look+up*uv.y/focal.y+right*uv.x/focal.x);
  float h=max(.001,ray.y),s=max(0.,dot(ray,sun));
- vec3 zen=mix(vec3(.024,.042,.14),vec3(.133,.569,.851),day);
+ vec3 zen=mix(vec3(.024,.042,.14),vec3(.104,.519,.902),day);
  zen=mix(zen,vec3(.29,.24,.51),dusk*.78);
  vec3 col=mix(horizon,zen,smoothstep(0.,.83,pow(h,.725)));
  vec2 p=ray.xz/(h+.02);
  col+=step(.998,hash(floor(p*65.)))*(1.-day)*smoothstep(.05,.6,h)*.83;
  col+=vec3(1.,.52,.17)*(.58*pow(s,14.)+1.1*pow(s,122.))*(1.-rain)*day;
+ col+=vec3(.21,.45,1.)*(.28*pow(s,19.)+.55*pow(s,165.))*(1.-day)*(1.-rain);
  col+=mix(vec3(.8,.94,1.),vec3(1.,.94,.55),day)*smoothstep(.9968,.9972,s);
  vec2 q=p*1.36+time*.009;
  float c=noise(q)*.502+noise(q*2.5)*.259+noise(q*6.)*.161+noise(q*14.)*.078;

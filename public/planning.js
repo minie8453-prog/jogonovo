@@ -52,6 +52,23 @@ function Planning(s,w,W,players,need){
   const b=footprint(n);
   return [-1,1].flatMap(i=>[-1,1].map(j=>[b.x+i*b.a*b.u[0]+j*b.d*b.v[0],b.z+i*b.a*b.u[1]+j*b.d*b.v[1]]));
  }
+ // Cada componente do telhado deve ter ao menos uma borda apoiada.
+ function anchored(start,skip=null){
+  const seen=new Set([start.id]),queue=[start];
+  for(let n of queue){
+   for(const [dx,dz] of dirs){
+    const edge=s.base['w'+key(n.x+1.5*dx,n.z+1.5*dz)];
+    if(edge&&edge!==skip&&panel(edge)&&abs(n.y-edge.y)<.08)return true;
+    const b=s.base['r'+grid(n.x+3*dx,n.z+3*dz)];
+    if(b&&b!==skip&&!seen.has(b.id)&&abs(b.y-n.y)<.08){seen.add(b.id);queue.push(b)}
+   }
+  }
+  return false;
+ }
+ function detaches(b){
+  return (panel(b)||b.k==='roof')&&base().some(q=>q!==b&&q.k==='roof'&&
+   (panel(b)?distance(q,b)<1.6:abs(distance(q,b)-3)<.01)&&!anchored(q,b));
+ }
  function plan(p,k,rot=0){
   let {x:ax,z:az,dx,dz,t}=aim(p);
   const wall=hitWall(p);
@@ -64,6 +81,26 @@ function Planning(s,w,W,players,need){
    const n=b?{...b,k}:{k,x,y:w.height(x,z),z,rot:0,h:2.8};
    if(!why)why=need(p,k);
    return {n,why,replace,tip:'Clique para abrir a janela'};
+  }
+  if(k==='roof'){
+   // Mira no forro ou na beirada, inclusive quando estamos sob o telhado.
+   const slope=Math.tan(p.pitch);
+   if(slope>.08){
+    let best=6.4;
+    for(const q of base()){
+     if(q.k!=='floor')continue;
+     const d=(q.y+2.8-p.y-1.55)/slope;
+     const X=p.x+dx*d,Z=p.z+dz*d;
+     if(d>0&&d<best&&max(abs(X-q.x),abs(Z-q.z))<=1.5){
+      best=d;ax=X;az=Z;x=q.x;z=q.z;site=q;
+     }
+    }
+   }
+   if(s.base['r'+grid(x,z)]){
+    const a=ax-x,b=az-z,face=edge(hypot(a,b)>.55?a:dx,hypot(a,b)>.55?b:dz);
+    x+=3*dirs[face][0];z+=3*dirs[face][1];
+    site=s.base['g'+grid(x,z)];
+   }
   }
   if(k==='floor'||k==='bridge'){
    if(site){
@@ -91,7 +128,8 @@ function Planning(s,w,W,players,need){
   }else if(k==='roof'){
    n.id='r'+code;
    if(foundation?.k!=='floor')why='O telhado precisa de piso.';
-   else if(!base().some(b=>panel(b)&&distance(n,b)<1.6))why='Coloque uma parede ou porta.';
+   else if(!anchored(n))why='Encaixe em um telhado vizinho ou em uma parede.';
+   else tip='Cobrir piso • encaixe pela borda';
    if(base().some(b=>['gate','beacon'].includes(b.k)&&grid(b.x,b.z)===code))why='O monumento precisa de céu aberto.';
   }else if(pad(n)){
    n.id='g'+code;
@@ -147,6 +185,6 @@ function Planning(s,w,W,players,need){
   return {n,why,tip};
  }
  function under(b,f){return b!==f&&(panel(b)?distance(f,b)<1.6:b.k==='roof'?distance(f,b)<.1:!pad(b)&&overlaps(footprint(b),footprint(f)))}
- return {plan,pad,panel,loose,footprint,nearBox,hitWall,under};
+ return {plan,pad,panel,loose,footprint,nearBox,hitWall,under,detaches};
 }
 if(typeof module!=='undefined')module.exports=Planning;

@@ -4,25 +4,31 @@ Aventura de sobrevivência em primeira e terceira pessoa. Alfa para PC, teclado 
 
 [Jogar no Render](https://avesso-3d.onrender.com) · [Visão de produto e superprompt](SUPERPROMPT.md)
 
-## Alfa 0.4.0 • As vilas e o grimório
+## Alfa 0.5.0 • Tempestade no vale
 
 A semente **1154** tem a vila de Boa Aurora em **X −50, Z −50** e um lago em **X 88, Z −9**. O atlas em **M** localiza a vila mais próxima em qualquer semente. As casas compõem o cenário exterior. Os dois moradores trabalham na praça. Mire neles e use **E**.
 
 - Ivo, o ferreiro, transforma a espada solar de 36 de dano na espada de diamante de 56 de dano por 1 diamante, 3 ferros e 1 vidro de lua. Os diamantes se formam entre 6 e 11 metros de profundidade. A Serra Azul é a região mais promissora.
 - Lia, a escriba, ensina uma runa à escolha em troca de 3 vidros de lua. Também é possível obter runas ao vencer criaturas ou gravá-las na bancada pelo grimório.
 - **G** ou **Inventário → Grimório** abre a coleção. Equipe até quatro runas. Retirar uma runa libera o espaço e preserva o aprendizado. **8** equipa o cajado já fabricado. **Z** percorre os feitiços equipados e o Pulso básico.
-- Segure o clique esquerdo até a carga completar. Soltar antes cancela o disparo. Cada lançamento exige um novo clique e a recarga leva 1 segundo. Água profunda interrompe a carga.
+- Segure o clique esquerdo até a carga completar. Soltar antes cancela o disparo. Cada lançamento exige outro clique. As magias compartilham uma pausa de 1 segundo e têm recargas individuais. O número sobre cada runa mostra o tempo restante. A recarga persiste ao salvar.
 
-| Feitiço | Carga | Efeito |
-|---|---|---|
-| Pulso | 1,8 s | 86,4 de dano. Disponível mesmo com todos os espaços vazios |
-| Geada | 2 s | 59 de dano e 3 s de congelamento em criaturas |
-| Brasa | 1,65 s | 72 de dano direto e 44 em criaturas próximas |
-| Faísca | 1,45 s | 62 de dano e 46 em um segundo alvo próximo |
-| Seiva | 1,7 s | Consome uma fruta e restaura até 38 de vida |
-| Rajada | 1,25 s | 48 de dano, recuo e atordoamento |
+| Feitiço | Carga | Recarga | Efeito |
+|---|---|---|---|
+| Pulso | 1,8 s | 1 s | 86,4 de dano. Sempre disponível |
+| Geada | 2 s | 4 s | Lança atravessa a fileira. 59 de dano, 5 adicionais por segundo por 3 s, seguidos de 2 s de lentidão |
+| Bola de fogo | 1,65 s | 3 s | 72 no alvo direto e 52 nos demais em uma esfera de 2,8 m de raio |
+| Tempestade | 5 s | 30 s | Raios atingem uma área de 5 m de raio com 132 de dano por alvo |
+| Seiva | 1,7 s | 9 s | Prende inimigos por 6 s em um raio de 3,6 m |
+| Rajada | 1,25 s | 4 s | 48 de dano, recuo e atordoamento em leque de até 8 m |
+| Aurora | 1,7 s | 12 s | Consome uma fruta e restaura 38 de vida. Cura um aliado próximo em 19 |
+| Vórtice | 2,3 s | 14 s | 32 de dano e atração por 2 s em um raio de 4,6 m |
 
-Procure a lebre de espinhos nos prados, a mariposa de âmbar na mata, o guardião de quartzo na serra, o escorpião de cobre nas dunas e o sapo de névoa no brejo. Fiapos podem aparecer à noite em qualquer região. Uma fogueira afasta as criaturas.
+As runas já conhecidas no mundo continuam disponíveis. Faísca virou Tempestade, Brasa virou Bola de fogo e a cura de Seiva foi transferida para a nova runa Aurora. Para mirar Tempestade, Seiva e Vórtice, observe o anel no chão durante a carga.
+
+No prado, o espadachim antecipa o corte. Na mata, o morcego-rei mergulha e tem 32% de chance de agarrar o viajante ao acertar o bote. Ataque durante a subida para escapar. Nas rochas o golem de basalto sinaliza a pancada com um anel no solo. O chacal corre pelas dunas e a bruxa lança magia no brejo. Há no máximo duas espécies na vizinhança de 18 m de um novo surgimento. As regiões admitem visitantes raros. A fogueira ajuda a repelir criaturas.
+
+Em **Opções → Qualidade gráfica**, escolha Econômico, Equilibrado ou Alto. O primeiro limita a taxa a 30 quadros por segundo. Os dois últimos usam o mapa de sombras para iluminar a névoa entre os objetos, sob o sol ou a lua. O modo de compatibilidade sem WebGL simplifica a iluminação e a vegetação. A grama usa lotes de 6 metros, com densidade maior perto da câmera.
 
 O salto usa o apoio do pé antes do deslocamento e tolera uma fração de segundo na saída de uma borda. As novas encostas têm picos isolados. A vegetação usa modelos mais leves ao longe. As jazidas de superfície privilegiam afloramentos e o minério é mais frequente em profundidade.
 
@@ -40,7 +46,7 @@ Abra **Inventário** (I) para conferir a mochila, equipar ferramentas, comer ou 
 
 ### Escavar e minerar
 
-A escavação é a céu aberto. Cada clique registra o centro na mira com uma transição suave até 96 cm de raio. A região afetada ganha uma malha local de 20 cm. Cada camada mede 50 cm e a profundidade máxima é 12 metros. Cave uma rampa em vez de descer em linha reta. Com a pá equipada, use **Q** para preencher um buraco com terra, areia, argila ou pedra. Aterro escavado de novo rende terra e não concede XP.
+Cada clique registra a altura e o centro do impacto. O golpe abre uma cavidade com até 62,5 cm de alcance, inclusive nas paredes. Para atravessar, abra espaço para a cabeça e os pés. A região afetada ganha uma malha local de 20 cm. Cada camada mede 50 cm e a profundidade máxima é 12 metros. Cave uma rampa em vez de descer em linha reta. Com a pá equipada, use **Q** para preencher um buraco com terra, areia, argila ou pedra. Aterro escavado de novo rende terra e não concede XP.
 
 A pá remove as camadas macias. A picareta rompe rocha e extrai minérios. A marreta sísmica avança até duas camadas rochosas por golpe. Bioma e profundidade influenciam o material. A água, as bases e as barracas têm uma área de proteção, e invasores não podem escavar. A mira mostra o material e a profundidade.
 
@@ -75,7 +81,7 @@ Use Node.js 22 ou 24. Na pasta do projeto, execute `npm test` para testar e `npm
 | G, Z | Grimório, alternar magia do cajado |
 | M, V, P ou Esc | Atlas, câmera e menu |
 
-Cada fundação mede três metros. Mire no chão para encaixar. O telhado exige parede ou porta e um piso. Comece pontes à beira da água. A prévia vermelha explica o motivo da recusa. O último acampamento aparece na bússola.
+Cada fundação mede três metros. Mire no chão para encaixar. Apoie o primeiro telhado em uma parede, janela ou porta. Para cobrir o meio do salão, mire no piso ou na beirada de uma peça vizinha. Cada trecho precisa de piso e de uma ligação lateral até o apoio. Comece pontes à beira da água. A prévia vermelha explica o motivo da recusa. O último acampamento aparece na bússola.
 
 ## Uma visita por vez
 
@@ -88,7 +94,7 @@ O navegador do anfitrião executa a simulação, valida as ações e mantém o s
 ## Saves, desempenho e limites da alfa
 
 - Saves locais por navegador, dispositivo e endereço. Salvamento automático a cada 15 segundos e ao sair. Faça cópias em P antes de apagar dados ou trocar de computador. Restaure apenas cópias próprias em Meus mundos.
-- Malha tridimensional contínua com regiões de 24 metros, cache limitado, descarte por distância, detalhes simplificados ao longe e modo econômico com resolução reduzida e 30 quadros por segundo como teto. O mapa cresce por demanda. A precisão numérica limita distâncias extremas. Não há edição volumétrica do subsolo.
+- Malha tridimensional contínua com regiões de 24 metros, cache limitado, descarte por distância, detalhes simplificados ao longe e modo econômico com resolução reduzida e 30 quadros por segundo como teto. O mapa cresce por demanda. A precisão numérica limita distâncias extremas. A escavação volumétrica é local. Minas extensas podem demorar mais para atualizar.
 - Biomas, rios, vegetação e mercadores são reconstruídos a partir da semente. O save guarda construções, profundidades alteradas, personagem, relógio e clima. Saves anteriores mantêm a base e os itens, mas plantas, minérios e mascates podem mudar de lugar. Recursos voltam depois de alguns dias. A capacidade do armazenamento do navegador e o tamanho da base afetam mundos antigos.
 - Versão experimental de dois jogadores. Uma região altamente construída pode exceder o limite da mensagem online. O transporte HTTP pode resultar em atraso. Não há conta central, proteção competitiva contra alteração de saves, reconexão automática de uma visita nem invasões offline.
 - Os testes de rede executam dois clientes locais com o transporte HTTP. Uma sessão WebRTC entre redes externas requer teste em computadores distintos.
@@ -96,7 +102,7 @@ O navegador do anfitrião executa a simulação, valida as ações e mantém o s
 ## Organização
 
 - `public/frontier.js` distribui lagos, cadeias de montanhas e vilas.
-- `public/arcana.js`, `public/grimoire.js` e `public/atlasart.js` cuidam das criaturas, feitiços, aldeões e seus modelos.
+- `public/arcana.js`, `public/grimoire.js` e `public/atlasart.js` e `public/fauna.js` cuidam das criaturas, feitiços, aldeões e seus modelos.
 - `public/world.js` define a semente, relevo, nós coletáveis e catálogo de itens.
 - `public/planning.js` calcula encaixes, apoios e interseções entre peças.
 - `public/catalog.js` e `public/catalog.css` apresentam inventário, fabricação e comércio.
