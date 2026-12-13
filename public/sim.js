@@ -1,6 +1,7 @@
 'use strict';
 const Simulation = (s,world,emit=()=>{})=>{
  const W=typeof World==='undefined'?require('./world.js'):World;
+ const design=typeof Planning==='undefined'?require('./planning.js'):Planning;
  const {clamp,key,distance,recipes,tools,build,names,enough,pay,give,level}=W;
  const {sin,cos,hypot,abs,min,max,round,floor,PI}=Math;
  let guest=null, mobs=[],spawn=12;
@@ -10,9 +11,20 @@ const Simulation = (s,world,emit=()=>{})=>{
  const by=(p,k,r=5)=>base().find(n=>n.k===k&&distance(n,p)<r);
  const say=(p,t,fx='tap')=>emit(p,t,fx);
  const at=(x,z)=>key(round(x/3),round(z/3));
+ const legacy=s.soil==null;
+ s.soil??={};world.apply(s.soil,s.base);
+ const builder=design(s,world,W,players,need);
+ const {plan,panel,pad,loose,footprint,nearBox}=builder;
+ // A versão antiga usava outra distribuição. Preserve as bases e o ponto de retorno.
+ if(legacy)for(const b of [...base(),{k:'arrival',x:s.p.x,z:s.p.z}]){
+  const box=footprint(b,.14);
+  world.near(b.x,b.z,3.45,n=>{
+   if(n.k!=='shop'&&nearBox(box,n.x,n.z,n.k==='tree'?.58:.81))s.cut[n.id]=s.day+1;
+  });
+ }
  function ground(x,z){
   const f=s.base['g'+at(x,z)];
-  return f?f.y:max(-.94,world.height(x,z));
+  return f?f.y:world.wet(x,z)?max(-.94,world.height(x,z)):world.height(x,z);
  }
  function solid(x,z,p){
   let stop=false;
@@ -26,9 +38,9 @@ const Simulation = (s,world,emit=()=>{})=>{
    if(b.y>p.y+1.8||p.y>b.y+b.h)continue;
    let dx=abs(x-b.x),dz=abs(z-b.z);
    if(b.rot%2)[dx,dz]=[dz,dx];
-   if((b.k==='wall'||b.k==='door'&&!b.open)&&dx<1.77&&dz<.39)return true;
+   if(panel(b)&&dx<1.77&&dz<.39&&(b.k!=='door'||!b.open||dx>.447))return true;
    if(b.k==='gate'&&abs(dx-1.22)<.5&&dz<.55)return true;
-   if(['beacon','bench','chest'].includes(b.k)&&dx<1&&dz<.76)return true;
+   if(['beacon','bench','chest'].includes(b.k)&&nearBox(footprint(b),x,z,.202))return true;
   }
   return false;
  }
@@ -47,7 +59,7 @@ const Simulation = (s,world,emit=()=>{})=>{
   }
   p.moving=!!len;
   let h=ground(p.x,p.z);
-  p.swim=h<-.45;
+  p.swim=h<-.45&&world.wet(p.x,p.z);
   if(i.jump&&p.y<=h+.01&&p.vy<=0)p.vy=p.swim?3.4:6.7;
   p.vy-=dt*18;p.y+=dt*p.vy;
   if(p.y<=h){p.y=h;p.vy=0}
@@ -60,63 +72,67 @@ const Simulation = (s,world,emit=()=>{})=>{
    const dx=n.x-p.x,dz=n.z-p.z,d=hypot(dx,dz);
    if(d>5.25||n===p)return;
    const forward=dx*sin(p.yaw)-dz*cos(p.yaw),side=abs(dx*cos(p.yaw)+dz*sin(p.yaw));
-   const wide=['wall','door','gate','floor','roof','bridge'].includes(k)?1.48:k==='shop'?1:.55;
+   const wide=['wall','window','door','gate','floor','roof','bridge'].includes(k)?1.48:k==='shop'?1:.55;
    if(forward<-.16||side>wide+.12*d)return;
    const y=p.y+1.55+Math.tan(p.pitch)*max(.1,forward);
    const bottom=n.y+(k==='roof'?2.62:0),top=n.y+(n.h||1.85);
    const off=max(0,bottom-y,y-top);
    if(off>.4+.14*d)return;
-   const rank=side+off*.8+d*.17+(k==='floor'||k==='bridge'?.68:0);
+   if(pad(n)&&off>.22)return;
+   const rank=side+off*.8+d*.17+(pad(n)?.96:0);
    if(rank<score){score=rank;best=n}
   }
   world.near(p.x,p.z,5.25,n=>{if(!s.cut[n.id])consider(n)});
-  for(let b of base())consider(b);
+  const wall=builder.hitWall(p,5.25);
+  for(let b of base())if(!panel(b))consider(b);
+  if(wall&&!wall.node.open&&(!best||distance(p,best)>wall.dist-.02))best=wall.node;
+  if(wall?.node.open&&!best)best=wall.node;
   for(let m of objects)consider(m);
   if(other)consider(other,'visitor');
+  if(['shovel','pick','hammer'].includes(p.tool)){
+   const ray=world.groundRay(p,5.2);
+   if(ray&&(!best||!s.base[best.id]&&distance(p,best)>ray.dist+.53))return ray;
+  }
   return best;
  }
- function plan(p,k,rot){
-  const dist=clamp(1.6/Math.tan(max(.12,-p.pitch)),1.65,5.35);
-  const x=round((p.x+sin(p.yaw)*dist)/3)*3,z=round((p.z-cos(p.yaw)*dist)/3)*3,grid=at(x,z);
-  const f=s.base['g'+grid],y=world.height(x,z);
-  const n={x,y:f?f.y:y,z,k,rot,id:'b'+grid,h:({floor:.14,bridge:.14,wall:2.8,door:2.8,roof:3.96,gate:3.8,beacon:6,bench:1.18,chest:.94,fire:.8})[k]};
-  let why='';
-  const adj=[[3,0],[-3,0],[0,3],[0,-3]].map(([i,j])=>s.base['g'+at(x+i,z+j)]).filter(Boolean);
-  const heights=[-1.48,1.48].flatMap(i=>[-1.48,1.48].map(j=>world.height(x+i,z+j)));
-  const high=max(...heights,y),low=min(...heights,y);
-  if(k==='wall'||k==='door'){
-   const a=rot*PI/2;
-   n.x+=round(sin(a))*1.5;n.z-=round(cos(a))*1.5;
-   n.id='w'+key(n.x,n.z);
-   if(f?.k!=='floor')why='Mire no centro de um piso. R gira a borda.';
-  }else if(k==='roof'){
-   n.id='r'+grid;
-   if(f?.k!=='floor')why='O telhado precisa de piso.';
-   else if(!base().some(b=>['wall','door'].includes(b.k)&&distance(n,b)<1.6))why='Coloque uma parede ou porta.';
-  }else if(k==='bridge'||k==='floor'){
-   n.id='g'+grid;
-   n.y=high+.16;
-   if(k==='bridge'){
-    n.y=max(.38,high+.14);
-    if(low>.42||high<0&&!adj.length)why='Comece na margem ou junto a outra ponte.';
-   }else if(low<-.05||high-low>1.15)why='Procure chão firme e mais plano.';
-   if(s.base['b'+grid])why='Desmonte o objeto primeiro.';
-  }else{
-   if(!f&&(low<-.06||high-low>1.2))why='Escolha terreno seco ou uma fundação.';
-   if((k==='gate'||k==='beacon')&&s.base['r'+grid])why='Precisa de céu aberto.';
-   if(distance(n,p)<1.3||players().some(a=>distance(a,n)<1.22))why='Afaste-se um pouco.';
+ function mine(p,t,fill=false){
+  if(p.raid)return say(p,'Escavação protegida durante invasões.');
+  const {gx:x,gz:z,d}=t;
+  if(hypot(p.x-x,p.z-z)>5.72||abs(t.y-p.y)>4.9)return say(p,'Chegue mais perto do solo.');
+  if(base().some(b=>nearBox(footprint(b),x,z,2.18)))return say(p,'Solo protegido pela construção.');
+  let blocked=false;
+  world.near(x,z,2.4,n=>{
+   if(!s.cut[n.id]&&((n.k==='shop')||distance({x,z},n)<1.42&&['rock','tree','ore','copperRock','crystal'].includes(n.k)))blocked=true;
+  });
+  if(blocked)return say(p,'Libere o solo antes de escavar.');
+  if(world.river(x,z)<.67)return say(p,'Afaste-se um pouco da água.');
+  if(fill){
+   if(p.tool!=='shovel'||!d)return say(p,'Use a pá em uma escavação.');
+   const item=['soil','sand','clay','stone'].find(k=>p.bag[k]>0);
+   if(!item)return say(p,'Recolha terra ou pedra para aterrar.');
+   p.bag[item]--;world.edit(x,z,-1);return say(p,'Aterro • −1 '+names[item],'earth');
   }
-  if(s.base[n.id])why='Espaço já ocupado.';
-  world.near(x,z,1.88,o=>{if(!s.cut[o.id]&&o.k!=='twig'&&o.k!=='pebble')why='Limpe a área antes de construir.'});
-  if(distance(n,p)>7)why='Chegue mais perto.';
-  if(!why)why=need(p,k);
-  return {n,why};
+  if(t.kind==='bed')return say(p,'Rocha matriz • limite de profundidade.');
+  if(t.kind==='soft'&&p.tool!=='shovel')return say(p,t.label+' • Equipe a pá (6).');
+  if(t.kind==='hard'&&!['pick','hammer'].includes(p.tool))return say(p,t.label+' • Use a picareta (3).');
+  const loot={};
+  for(let j=0;j<(p.tool==='hammer'?2:1);j++){
+   const l=world.layer(x,z);
+   if(l.kind==='bed'||l.kind!==t.kind)break;
+   if(!l.fill)p.xp+=l.mat==='stone'||l.kind==='soft'?1:5;
+   const count=['iron','copper'].includes(l.mat)?2:1;
+   give(p,l.mat,count);loot[l.mat]=(loot[l.mat]||0)+count;
+   world.edit(x,z,1);
+  }
+  const next=world.layer(x,z);
+  const msg=Object.entries(loot).map(([id,n])=>'+'+n+' '+names[id]).join(' · ');
+  say(p,msg+'  •  '+(next.d*.5).toLocaleString('pt-BR')+' m  ·  '+next.label,t.kind==='soft'?t.mat==='sand'?'sand':'earth':t.mat==='stone'?'stone':'vein');
  }
  function need(p,k){
   if(tools.includes(k)&&p.bag[k])return 'Você já tem este item.';
-  if((k==='gate'||k==='sword'||k==='beacon')&&!by(p,'bench',7))return 'Fique a até 7 m da bancada.';
+  if(W.advanced.includes(k)&&!by(p,'bench',Infinity)&&!s.sharedBench)return 'Construa uma bancada para liberar.';
   if(k==='beacon'&&p.seen.length<5)return 'Descubra os cinco biomas.';
-  if(k==='stew'&&!by(p,'fire'))return 'Aproxime-se da fogueira.';
+  if((k==='stew'||k==='jam')&&!by(p,'fire'))return 'Aproxime-se da fogueira.';
   if(!enough(p,recipes[k]))return 'Faltam materiais.';
   return '';
  }
@@ -134,19 +150,21 @@ const Simulation = (s,world,emit=()=>{})=>{
   const {op,k,idx}=cmd;
   if(op==='tool'&&tools.includes(k)&&(k==='hand'||p.bag[k])){p.tool=k;return}
   if(op==='eat'){
-   let item=p.bag.stew?'stew':p.bag.fruit?'fruit':null;
+   let item=W.foods.includes(k)&&p.bag[k]?k:W.food(p);
    if(!item)return say(p,'Encontre frutas nos arbustos.');
-   p.bag[item]--;p.food=min(100,p.food+(item==='fruit'?24:60));p.hp=min(100,p.hp+(item==='fruit'?6:35));
+   p.bag[item]--;p.food=min(100,p.food+({fruit:24,stew:60,jam:45})[item]);p.hp=min(100,p.hp+({fruit:6,stew:35,jam:10})[item]);
+   if(item==='jam')p.energy=100;
    return say(p,'Você comeu '+names[item].toLowerCase()+'.','eat');
   }
   if(op==='craft'||op==='build'){
    if(p.raid||!Object.hasOwn(recipes,k)||build.includes(k)!==(op==='build'))return;
    if(op==='build'){
-    if(!Number.isInteger(cmd.rot)||cmd.rot<0||cmd.rot>3)return;
+    if(!Number.isFinite(cmd.rot)||cmd.rot<0||cmd.rot>=4||!loose(k)&&!Number.isInteger(cmd.rot))return;
     const {n,why}=plan(p,k,cmd.rot);
     if(why)return say(p,why);
     if(k==='chest')n.bag={};
     s.base[n.id]=n;
+    if(pad(n))world.apply(s.soil,s.base);
     if(k==='fire')p.home=[n.x+1.25,n.z];
     if(k==='beacon')s.win=true;
    }else{
@@ -157,6 +175,11 @@ const Simulation = (s,world,emit=()=>{})=>{
    say(p,k==='beacon'?'O atlas está completo!':'+ '+names[k],'craft');return;
   }
   const t=target(p);
+  if(op==='fill'){
+   if(p.cd>0)return;
+   if(t?.k!=='ground'||p.tool!=='shovel')return say(p,'Mire com a pá no solo escavado.');
+   p.cd=.32;return mine(p,t,true);
+  }
   if(op==='trade'&&t?.k==='shop'&&Number.isInteger(idx)){
    let deal=W.trades(t,s.day)[idx];
    const qty=cmd.qty===undefined?1:cmd.qty;
@@ -175,9 +198,12 @@ const Simulation = (s,world,emit=()=>{})=>{
   if(op==='remove'&&t&&s.base[t.id]&&p===s.p){
    if(t.k==='chest'&&Object.values(t.bag).some(v=>v>0))return say(p,'Esvazie o baú antes.');
    if(t.k==='gate'&&guest)return say(p,'Há uma visita em curso.');
-   if(t.k==='floor'&&base().some(b=>b!==t&&distance(b,t)<1.6))return say(p,'Remova o que está sobre o piso.');
-   if((t.k==='door'||t.k==='wall')&&base().some(b=>b.k==='roof'&&distance(b,t)<1.6))return say(p,'Remova o telhado antes.');
-   delete s.base[t.id];for(let [k,v] of Object.entries(recipes[t.k]))give(p,k,floor(v/2));
+   if(pad(t)&&base().some(b=>builder.under(b,t)))return say(p,'Remova o que está sobre o piso.');
+   if(t.k==='window'){
+    t.k='wall';give(p,'fiber',1);return say(p,'Janela retirada. Parede restaurada.','wood');
+   }
+   if(panel(t)&&base().some(b=>b.k==='roof'&&distance(b,t)<1.6))return say(p,'Remova o telhado antes.');
+   delete s.base[t.id];if(pad(t))world.apply(s.soil,s.base);for(let [k,v] of Object.entries(recipes[t.k]))give(p,k,floor(v/2));
    if(t.k==='fire'&&hypot(p.home[0]-t.x,p.home[1]-t.z)<2)p.home=[0,0];
    return say(p,'Peça desmontada.','hit');
   }
@@ -192,20 +218,21 @@ const Simulation = (s,world,emit=()=>{})=>{
    if(t.k==='fire'&&!p.raid){p.home=[t.x+1.25,t.z];return say(p,'Ponto de retorno marcado.')}
   }
   if(!['use','hit'].includes(op)||p.cd>0)return;
-  p.cd=p.tool==='sword'?.43:p.tool==='axe'?.61:.36;
+  p.cd=({sword:.43,axe:.61,hammer:.76,staff:.58,shovel:.44})[p.tool]||.36;
   if(!t)return say(p,'','miss');
+  if(t.k==='ground')return mine(p,t);
   if(t===s.p||t===guest||t.k==='mob'){
-   if(distance(p,t)>(p.tool==='sword'?3.6:2.9))return say(p,'Chegue mais perto.');
-   const dmg=({sword:36,axe:20,pick:12})[p.tool]||6;
+   if(distance(p,t)>(p.tool==='staff'?4.1:p.tool==='sword'?3.6:2.9))return say(p,'Chegue mais perto.');
+   const dmg=({sword:36,axe:20,pick:12,hammer:28,staff:24,shovel:9})[p.tool]||6;
    if(t.k==='mob'){
-    t.hp-=dmg;t.flash=.16;
+    t.hp-=dmg;t.flash=.16;if(p.tool==='staff')t.frost=1.55;
     if(t.hp<=0){mobs.splice(mobs.indexOf(t),1);give(p,'glass',1);p.xp+=18;return say(p,'Fiapo desfeito • +1 vidro de lua','craft')}
    }else if(guest?.raid)hurt(t,dmg);else return say(p,'Aliados estão protegidos.');
    return say(p,'−'+dmg,'hit');
   }
   if(s.base[t.id]||t.k==='shop')return;
-  if(['ore','copperRock','crystal'].includes(t.k)&&p.tool!=='pick')return say(p,'Equipe a picareta (3).');
-  let count=t.k==='tree'&&p.tool!=='axe'?4:t.k==='rock'&&p.tool!=='pick'?3:1;
+  if(['rock','ore','copperRock','crystal'].includes(t.k)&&!['pick','hammer'].includes(p.tool))return say(p,'Equipe a picareta (3).');
+  let count=t.k==='tree'&&p.tool!=='axe'?4:1;
   let left=count-(hit.get(t.id)||0)-1;
   if(left>0){hit.set(t.id,count-left);return say(p,names[t.k]+' • mais '+left,'hit')}
   let drops=({tree:{wood:5,fiber:2},twig:{wood:2},pebble:{stone:2},rock:{stone:5},ore:{iron:3,stone:1},crystal:{glass:2},copperRock:{copper:3},bush:{fruit:3,fiber:1}})[t.k];
@@ -220,7 +247,7 @@ const Simulation = (s,world,emit=()=>{})=>{
    s.time-=720;s.day++;hit.clear();
    for(let id in s.cut)if(s.cut[id]<=s.day){
     const [x,z]=id.split(',').map(a=>Number(a)/10);
-    if(!base().some(b=>hypot(b.x-x,b.z-z)<2))delete s.cut[id];
+    if(!base().some(b=>nearBox(footprint(b),x,z,.84))&&abs(world.height(x,z)-world.natural(x,z))<.51)delete s.cut[id];
    }
   }
   if((s.weather-=dt)<=0){s.rain=s.rain?0:1;s.weather=s.rain?35+Math.random()*55:85+Math.random()*240}
@@ -242,13 +269,14 @@ const Simulation = (s,world,emit=()=>{})=>{
   for(let m of mobs){
    const p=guest&&distance(guest,m)<distance(s.p,m)?guest:s.p;
    let d=distance(m,p)||.01;
-   let step=(by(m,'fire',5)?-2:1.54)*dt/d;
+   m.frost=max(0,(m.frost||0)-dt);
+   let step=m.frost?0:(by(m,'fire',5)?-2:1.54)*dt/d;
    if(d>1||step<0){
     let x=m.x+(p.x-m.x)*step,z=m.z+(p.z-m.z)*step;
     if(!solid(x,z,m)){m.x=x;m.z=z}
    }
    m.y=ground(m.x,m.z);m.flash-=dt;
-   if(d<1.36&&!by(p,'fire',4)&&p.immune<=0){hurt(p,8);p.immune=1.65}
+   if(!m.frost&&d<1.36&&!by(p,'fire',4)&&p.immune<=0){hurt(p,8);p.immune=1.65}
   }
   mobs=mobs.filter(m=>players().some(p=>distance(p,m)<45));
  }

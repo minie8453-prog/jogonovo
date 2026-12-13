@@ -2,8 +2,6 @@
 // Usa as mesmas malhas da partida para os ícones e a vitrine.
 const Catalog=(()=>{
  const thumbnails=new Map(),models=new Map();
- const groups={'Todas':World.build,'Abrigo':['floor','wall','door','roof','bridge'],'Acampamento':['fire','bench','chest'],'Viagem':['gate','beacon']};
- const equipment=Object.keys(World.recipes).filter(k=>!World.build.includes(k));
  const {Mesh,unit,cross,add,mul}=Art;
  let stage,angle=0,last=0;
  function mesh(k){
@@ -36,7 +34,7 @@ const Catalog=(()=>{
  function draw(dst,k,offset=0){
   const a=mesh(k),{canvas,render}=dst;
   let yaw=(World.tools.includes(k)?.03:-.61)+offset;
-  const tilt=['wall','door','gate','beacon'].includes(k)?.218:World.tools.includes(k)?.14:.445;
+  const tilt=['wall','window','door','gate','beacon'].includes(k)?.218:World.tools.includes(k)?.14:.445;
   const look=unit([Math.sin(yaw),-tilt,Math.cos(yaw)]),right=unit(cross(look,[0,1,0])),up=cross(right,look);
   // Ajuste pela silhueta para exibir desde frutas até o Farol inteiro.
   const dot=(i,v)=>a[i]*v[0]+a[i+1]*v[1]+a[i+2]*v[2];
@@ -61,6 +59,7 @@ const Catalog=(()=>{
   return thumbnails.get(k);
  }
  function showModel(k){
+  stage=null;
   const canvas=$('turntable');
   if(!canvas?.width)return;
   stage={canvas,...Soft3D(canvas,true),k};
@@ -77,31 +76,91 @@ const Catalog=(()=>{
  const tally=(k,v)=>'<span class="cost '+(amount(game.p,k)<v?'missing':'')+'">'+icon(k)+names[k]+' <b>'+amount(game.p,k)+' / '+v+'</b></span>';
  const confirm=(op,label,disable)=>'<button class="primary action" data-do="'+op+'" '+(disable?'disabled':'')+'>'+label+(disable?'':'<kbd>Enter</kbd>')+'</button>';
  const disabled=(op,label,x,aria)=>'<button aria-label="'+aria+'" data-do="'+op+'" '+(x?'disabled':'')+'>'+label+'</button>';
- function catalog(construction,category,choice){
+ const craftGroups={
+  'Início':['bench','axe','pick','shovel','torch','fire'],
+  'Ferramentas':['axe','pick','shovel','hammer','torch'],
+  'Armas':['sword','staff','hammer','axe'],
+  'Construções':World.build,'Comida':['stew','jam']
+ };
+ const categories={'Todas':World.build,'Abrigo':['floor','wall','door','window','roof','bridge'],'Mobília':['fire','bench','chest'],'Viagem':['gate','beacon']};
+ const bagGroups={'Tudo':[],'Recursos':World.things.filter(k=>!World.foods.includes(k)),'Equipamento':World.tools,'Comida':World.foods};
+ const glyph={'Início':'fire','Ferramentas':'pick','Armas':'sword','Construções':'home','Comida':'fruit','Tudo':'bag','Recursos':'wood','Equipamento':'axe'};
+ const labels={'Início':'Receitas de campo','Ferramentas':'Coleta e exploração','Armas':'Combate','Construções':'Peças e estruturas','Comida':'Cozinha','Recursos':'Materiais','Equipamento':'Itens equipáveis','Tudo':'Minha mochila'};
+ function topBar(bag){
+  const bench=game.sim.by(game.p,'bench',Infinity)||game.s.sharedBench;
+  return '<div class="workbar"><div class="mainTabs">'+btn('bag','Inventário','bag',bag?'chosen':'')+btn('craft','Fabricação','work',bag?'':'chosen')+'</div>'+
+   '<div class="station '+(bench?'available':'')+'">'+icon('bench')+(bench?'Bancada ativa':'Sem bancada')+'</div>'+
+   '<button type="button" data-do="back" aria-label="Fechar" class="square">'+icon('close')+'</button></div>';
+ }
+ function page(isBag,tab,sub,items){
   const p=game.p;
-  if(p.raid)return note('Volte ao Tear para fabricar ou construir.');
-  const page=construction?'build':'craft';
-  const tab=category??(section===page?game.tab:'Todas');
-  const items=construction?groups[tab]:equipment;
-  let k=choice??(section===page?game.pick:construction?game.part:null);
-  if(!items.includes(k))k=items.find(x=>!game.sim.need(p,x))||items[0];
-  game.tab=tab;game.pick=k;
-  const why=game.sim.need(p,k),base=recipes[k];
-  const tabs=construction?'<div class="filters">'+Object.keys(groups).map(g=>btn('filter:'+g,g,'',g===tab?'active':'')).join('')+'</div>':
-    '<p class="subtitle">Ferramentas novas são equipadas ao fabricar.</p>';
-  const cards=items.map(id=>{
-   let reason=game.sim.need(p,id),owns=tools.includes(id)&&p.bag[id];
-   return '<button data-do="select:'+id+'" aria-pressed="'+(k===id)+'" class="tile '+(k===id?'active':'')+'" title="'+(reason||'Pronto')+'">'+
-    '<span class="status '+(!reason?'ready':'')+'">'+(owns?'✓':!reason?'◆':'◇')+'</span>'+thumb(id)+'<strong>'+names[id]+'</strong></button>';
+  const nav='<div class="worknav">'+Object.keys(isBag?bagGroups:craftGroups).map(g=>btn((isBag?'pocket:':'category:')+g,g,glyph[g],g===tab?'on':'')).join('')+'</div>';
+  const buildTab=!isBag&&tab==='Construções';
+  const subs=buildTab?'<div class="subtabs">'+Object.keys(categories).map(g=>btn('filter:'+g,g,'',g===sub?'on':'')).join('')+'</div>':'';
+  const tiles=items.map(k=>{
+   const count=amount(p,k),owns=tools.includes(k)&&(k==='hand'||count>0),equipped=tools.includes(k)&&p.tool===k;
+   let why=isBag?'':game.sim.need(p,k);
+   const locked=!isBag&&why.startsWith('Construa uma bancada');
+   const action=isBag?'inspect:':build.includes(k)?'piece:':'select:';
+   const tag=isBag?(equipped?'Em uso':tools.includes(k)?'':count):owns?(equipped?'Em uso':'Pronto'):locked?icon('lock'):why?'':'✓';
+   return '<button class="workcard '+(game.pick===k?'chosen ':'')+(locked?'locked ':'')+(isBag&&!count&&!owns?'empty':'')+'" data-do="'+action+k+'" data-model="'+k+'" aria-label="'+names[k]+'" aria-pressed="'+(game.pick===k)+'">'+
+    '<span class="badge">'+tag+'</span>'+thumb(k)+'<strong>'+names[k]+'</strong></button>';
   }).join('');
-  const status=why|| (construction?'Pronto para posicionar':'Materiais disponíveis');
-  const right=display(k)+'<h3>'+names[k]+'</h3><p>'+info[k]+'</p><div class="eyebrow">Na mochila / necessário</div>'+
-   '<div class="materials">'+Object.entries(base).map(([id,v])=>tally(id,v)).join('')+'</div>'+
-   '<span class="notice '+(why?'missing':'')+'">'+status+'</span>'+
-   confirm((construction?'place:':'make:')+k,construction?'Posicionar peça':'Fabricar',!!why);
-  const foot=construction?'<b>◆</b> Disponível &nbsp; · &nbsp; <kbd>R</kbd> Girar &nbsp; · &nbsp; Roda do mouse para trocar':'<kbd>B</kbd> Abrir construção';
-  modal(page,construction?'Construção':'Fabricação','<div class="split"><div class="listing">'+tabs+'<div class="tiles">'+cards+'</div><div class="help">'+foot+'</div></div><aside>'+right+'</aside></div>',true);
-  showModel(k);
+  const count=items.filter(k=>isBag?(amount(p,k)||k==='hand'):!game.sim.need(p,k)).length;
+  const help=isBag?'Escolha um item para ver seu uso.':buildTab?'Clique em uma peça liberada para posicionar.':'Escolha uma receita para ver os ingredientes.';
+  const body=topBar(isBag)+nav+'<div class="split"><div class="listing">'+subs+
+   '<div class="worktitle"><b>'+labels[tab]+'</b><small>'+count+' de '+items.length+(isBag?' na mochila':' disponíveis')+'</small></div>'+
+   '<div class="workgrid">'+tiles+'</div><div class="workhelp">'+help+'</div></div><aside id="spec">'+details(game.pick,isBag)+'</aside></div>';
+  modal(isBag?'bag':buildTab?'build':'craft',isBag?'Inventário':'Fabricação',body,true,true);
+  showModel(game.pick);
+ }
+ function details(k,bag){
+  const p=game.p,amt=amount(p,k),equipped=p.tool===k;
+  const title=(k==='hand'?'<div class="showcase emptyHands">'+icon('hand')+'</div>':display(k))+
+   '<div class="detailTitle"><h3>'+names[k]+'</h3><small>'+(bag?k==='hand'?'':amt+' na mochila':World.advanced.includes(k)?'Bancada':'Básico')+'</small></div><p>'+info[k]+'</p>';
+  if(bag){
+   const equip=tools.includes(k),eat=World.foods.includes(k),dest=build.includes(k)?'build':'craft';
+   const others=Object.keys(recipes).filter(id=>recipes[id][k]).slice(0,4);
+   return title+(others.length?'<div class="eyebrow">Usado em</div><div class="related">'+others.map(id=>btn('recipe:'+id,thumb(id)+'<span>'+names[id]+'</span>')).join('')+'</div>':'')+
+    '<span class="notice">'+(equipped?'Equipado':eat?(amt?'Pronto para consumir':'Mochila vazia'):equip?'Atalho '+(tools.indexOf(k)+1):'Material de fabricação')+'</span>'+
+    (equip?confirm('equip:'+k,equipped?'Em uso':'Equipar',equipped||k!=='hand'&&!amt):eat?confirm('eat:'+k,'Comer',!amt):confirm(dest,'Ver receitas',false));
+  }
+  const why=game.sim.need(p,k),owned=tools.includes(k)&&p.bag[k],part=build.includes(k);
+  return title+'<div class="eyebrow">Materiais &nbsp; · &nbsp; Tenho / preciso</div>'+
+   '<div class="materials">'+Object.entries(recipes[k]).map(([id,v])=>tally(id,v)).join('')+'</div>'+
+   '<span class="notice '+(why&&!owned?'missing':'')+'">'+(why||(part?'Pronto para posicionar':'Pronto para fabricar'))+'</span>'+
+   (owned?confirm('equip:'+k,equipped?'Em uso':'Equipar',equipped):confirm((part?'place:':'make:')+k,part?'Posicionar peça':'Fabricar',!!why));
+ }
+ function inspect(k){
+  if(!['bag','craft','build'].includes(section)||game.pick===k||!game.shown?.includes(k))return;
+  game.pick=k;
+  document.querySelectorAll('.workcard').forEach(el=>{
+   const active=el.dataset.model===k;el.classList.toggle('chosen',active);el.setAttribute('aria-pressed',String(active));
+  });
+  $('spec').innerHTML=details(k,section==='bag');showModel(k);
+ }
+ function inventory(tab){
+  const p=game.p;
+  tab=tab??(section==='bag'?game.pocket:'Tudo');
+  const owned=tools.filter(k=>p.bag[k]||k==='hand');
+  const items=tab==='Tudo'?[...owned,...things.filter(k=>p.bag[k])]:tab==='Equipamento'?owned:bagGroups[tab];
+  if(section!=='bag'||!items.includes(game.pick))game.pick=items.find(k=>p.bag[k])||items[0];
+  game.pocket=tab;game.shown=items;page(true,tab,'',items);
+ }
+ function catalog(construction,category,choice,group){
+  if(game.p.raid)return note('Volte ao Tear para fabricar ou construir.');
+  const tab=construction?'Construções':group??(section==='craft'?game.category:'Início');
+  const sub=category??(section==='build'?game.tab:'Todas');
+  const items=construction?categories[sub]:craftGroups[tab];
+  let k=choice??(game.category===tab?game.pick:null);
+  if(!items.includes(k))k=items.find(id=>!game.sim.need(game.p,id))||items[0];
+  game.pick=k;game.category=tab;game.tab=sub;game.shown=items;
+  page(false,tab,sub,items);
+ }
+ function recipe(k){
+  if(build.includes(k))return catalog(true,'Todas',k);
+  const group=Object.keys(craftGroups).find(g=>craftGroups[g].includes(k));
+  catalog(false,null,k,group);
  }
  function shop(selected,quantity){
   const n=aim();if(n?.k!=='shop'){if(section==='trade')back();return note('Olhe para a barraca de perto.')}
@@ -127,12 +186,13 @@ const Catalog=(()=>{
   showModel(k);
  }
  function belt(g){
-  return build.map((k,i)=>'<div class="slot '+(k===g.part?'sel':'')+(g.sim.need(g.p,k)?' lock':'')+'"><small>'+((i+1)%10)+'</small>'+thumb(k)+'</div>').join('');
+  return build.map((k,i)=>'<div class="slot '+(k===g.part?'sel':'')+(g.sim.need(g.p,k)?' lock':'')+'"><small>'+(i===10?'J':(i+1)%10)+'</small>'+thumb(k)+'</div>').join('');
  }
  function choose(k){
+  if(k!==game.part)game.rot=0;
   game.part=k;game.preview=game.sim.plan(game.p,k,game.rot);
   lastHUD=-100;audio.play('tap');
  }
  function cycle(dir){choose(build[(build.indexOf(game.part)+dir+build.length)%build.length])}
- return {catalog,shop,thumb,draw,animate,rotate,belt,cycle,choose};
+ return {catalog,shop,inventory,inspect,recipe,thumb,draw,animate,rotate,belt,cycle,choose};
 })();

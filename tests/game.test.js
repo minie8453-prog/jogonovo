@@ -70,16 +70,19 @@ test('dois clientes HTTP, convite, movimento, isolamento, saída e invasão',asy
  s.base.gate={k:'gate',x:0,y:1.4,z:3,rot:0,h:3.8};
  let owner={s,p,w,sim:g};
  let api={game:()=>owner,clean:String,note(){},finish(){},save(){}};
- const host=Link(api),visitor=()=>Link({...api,game:()=>joined,start:m=>joined={p:m.p,s:{base:m.map.base,cut:m.map.cut}},finish:()=>{passed=true}});
+ const host=Link(api),visitor=()=>Link({...api,game:()=>joined,start:m=>joined={p:m.p,w:W.make(m.seed),s:{base:m.map.base,cut:m.map.cut}},finish:()=>{passed=true}});
  const ally=visitor(),raid=visitor(),pub=Link(api);
  t.after(async()=>{for(let l of [ally,host,raid,pub])l.close();await wait(50);app.closeAllConnections();app.close();global.fetch=raw});
  ok.equal((await fetch('/health')).status,200);
  ok.equal((await fetch('/server.js')).status,404);
+ w.edit(4,4,3);
  await host.open(true,{public:false});
  await ok.rejects(raid.open(false,{raid:true}));
  await ally.open(false,{code:host.code,name:'Nita',color:3});
  await wait(80);host.step({});await wait(90);ok.ok(joined);
+ ok.equal(joined.w.depth(4,4),3);w.edit(4,4,2);
  ally.step({f:1,yaw:0,pitch:0});await wait(60);g.tick(.05,{},host.input());ok.ok(g.guest.z<3);
+ await wait(120);host.step({});await wait(95);ok.equal(joined.w.depth(4,4),5);
  ally.close();await wait(80);ok.equal(g.guest,null);
  host.close();joined=null;await pub.open(true,{public:true});await raid.open(false,{raid:true});
  await wait(80);pub.step({});await wait(90);ok.ok(joined.p.raid);
@@ -96,8 +99,8 @@ test('do chão ao Tear, sem itens extras',()=>{
  }
  use('twig',0,-3);use('pebble',1,-2);g.act(p,{op:'craft',k:'axe'});
  use('tree',-3,-5);use('tree',4,-5);use('bush',-2.8,-1.3);
- for(let i=0;i<3;i++)use('rock',3,-3);
- g.act(p,{op:'craft',k:'pick'});use('rock',-3,4);use('ore',-6,-5);use('pebble',2.45,1.82);use('crystal',8,-5);
+ use('pebble',-1.72,-3.03);use('rock',3,-3);ok.ok(!p.bag.pick);
+ g.act(p,{op:'craft',k:'pick'});ok.equal(p.tool,'pick');use('rock',3,-3);use('rock',-3,4);use('ore',-6,-5);use('pebble',2.45,1.82);use('crystal',8,-5);
  p.x=0;p.z=0;p.pitch=-.55;p.y=w.height(0,0);
  for(let [k,yaw] of [['fire',0],['bench',Math.PI/2],['gate',-Math.PI/2]]){
   p.yaw=yaw;ok.equal(g.plan(p,k,0).why,'',k+' • '+g.plan(p,k,0).why);g.act(p,{op:'build',k,rot:0});ok.ok(g.by(p,k));

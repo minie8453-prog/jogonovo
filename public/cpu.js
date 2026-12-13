@@ -21,7 +21,7 @@ function Soft3D(canvas,transparent=false){
   let sunZ=vx*lx+vy*ly+vz*lz,sunX=hw+fx*(lx*rx+lz*rz)/sunZ,sunY=hh-fy*(lx*ux+ly*uy+lz*uz)/sunZ;
   const radius=fy*.086;
   const lobby=e.dist===94;
-  const reuse=!transparent&&(lobby||(cached&&time-cached.time>=0&&time-cached.time<.166&&
+  const reuse=!transparent&&((lobby&&cached?.lobby)||(!lobby&&!cached?.lobby&&cached&&time-cached.time>=0&&time-cached.time<.166&&
     cached.key===eye.join()+look.join()&&cached.buffers.length===buffers.length&&
     cached.buffers.every((v,i)=>v===buffers[i])));
   if(transparent)pixels.fill(0);
@@ -29,6 +29,18 @@ function Soft3D(canvas,transparent=false){
    let a=sqrt(min(1,max(0,vy+(hh-j)*uy/fy)));
    let r=hr+(day*.11+.04+dusk*.13-hr)*a,g=hg+(.051+.503*day-dusk*.268-hg)*a,b=hb+(.158+.72*day-dusk*.27-hb)*a;
    pixels.fill(pack(r,g,b),j*width,(j+1)*width);
+   if(a>.2){
+    let slope=1/(a*a+.06);
+    for(let x=0;x<width;x+=3){
+     let u=slope*((x-hw)/fx*.79+rx*.93)+time*.012,l=slope*2.1;
+     let w=sin(u*4.1+l)*.33+cos(u*7.74-l*1.48)*.174+sin(u*13.1+l*3.4)*.104+cos(l*4.73+sin(u*3)+1.1)*.163;
+     const weight=min(.86,max(0,(w-.12+rain*.388)*2.982))*min(1,(a-.2)*4);
+     if(weight>0){
+      const glow=.164+.773*day-rain*.404;
+      pixels.fill(pack(r+weight*(glow-r),g+weight*(glow*.981-g),b+weight*(glow*.959-b)),j*width+x,j*width+min(width,x+3));
+     }
+    }
+   }
    if(sunZ>.25&&abs(sunY-j)<radius*5){
     for(let x=max(0,floor(sunX-radius*5)),end=min(width,ceil(sunX+radius*5));x<end;x++){
      let d=((j-sunY)**2+(x-sunX)**2)/(radius*radius),amount=(1-rain)*(d<=1?2.1:max(0,1/(d+.1)-.04));
@@ -65,17 +77,26 @@ function Soft3D(canvas,transparent=false){
      if(d>depth[idx]){
       if((mode===5||mode===6)&&(x+j)%4===0)continue;
       depth[idx]=d;
-      if(mode===1){
-       let v=sin(j*.51+time+sin(x*.022+time)*1.9)+cos(x*.06+j*.294);
-       pixels[idx]=v>1.57?color+0x1c1818:v<-.95?color-0x080804:color;
-      }else if(mode===8&&d>.11){
+      if(mode===1||mode===4||mode===13){
+       const wave=sin(j*.61+time*1.612+sin(x*.038+time)*2.76)+cos(x*.107+j*.643+time*.78);
+       if(mode===4)pixels[idx]=wave<-.83?waterNear:wave>1.07?waterFoam:color;
+       else if(mode===13&&wave>1.67)pixels[idx]=waterFoam;
+       else pixels[idx]=wave>1.623?color+0x141c1a:wave<-.87?color-0x040604:color;
+      }else if((mode===8||mode===14||mode===12||mode===15||mode===10||mode===11)&&d>.069){
        let q=(x*17+j*37+(x*j%17))&7;
-       pixels[idx]=q<2?color+0x030404:q===7?color-0x020404:color;
+       const D=1/d,U=floor((x-hw)*D*12/fx),V=floor(13*D+j*D*.028);
+       const seed=Math.imul(9277,U)^Math.imul(V,35609);
+       let grain=(seed^(seed>>>7))&7;
+       if(mode===12)grain=(U+floor(j/23)+floor(V*.29))&7;
+       let amt=grain*2+q;
+       pixels[idx]=amt<=5?color-0x050708:amt>=16?color+0x060809:amt<=9?color-0x020304:color;
       }else pixels[idx]=color;
      }
     }
    }
   }
+  const strength=.38+.62*day-.21*rain;
+  const waterFoam=pack(.88*strength,.944*strength,.872*strength),waterNear=pack(.298*strength,.541*strength,.504*strength);
   const ambientR=.23+day*.41,ambientG=.31+day*.401,ambientB=.53+day*.271;
   function batch(arr){
    for(let i=0;i<arr.length;i+=30){
@@ -95,7 +116,15 @@ function Soft3D(canvas,transparent=false){
     let ambient=.865+normalY*front*.119;
     let R=arr[i+6],G=arr[i+7],B=arr[i+8];
     let red=R*(ambientR*ambient+light[0]*lit),green=G*(ambientG*ambient+light[1]*lit),blue=B*(ambientB*ambient+light[2]*lit);
-    if(mode===1){red=.14+.11*day;green=.28+.369*day;blue=.42+.282*day}
+    if(mode===1||mode===4||mode===13){
+     let mirror=.18+max(0,.27+vy)*.71;
+     const shallow=min(1,max(0,1-(R+arr[i+16]+arr[i+26])*.213));
+     red=(.079+.2*shallow)*strength+hr*mirror*.75;
+     green=(.286+.186*shallow)*strength+hg*mirror*.76;
+     blue=(.34+.085*shallow)*strength+hb*mirror*.81;
+     if(mode===4){red=.671*strength;green=.813*strength;blue=.756*strength}
+    }
+    if(mode===8||mode===14){let wet=1-rain*.214;red*=wet;green*=wet;blue*=wet}
     if(mode===2){red=R*1.16;green=G*1.16;blue=B*1.16}
     if(mode===5||mode===6){red=mode===5?.09:1;green=mode===5?1:.21;blue=mode===5?.73:.21}
     let X=(x+u+j)/3,Y=(y+v+k)/3,Z=(z+w+l)/3;
@@ -113,7 +142,7 @@ function Soft3D(canvas,transparent=false){
      }
      red+=rim+R*.076*day;green+=rim*.66+G*.047*day;blue+=rim*.41;
     }
-    let fog=mode===1?0:max(0,min(1,(sqrt(X*X+Y*Y+Z*Z)/e.dist-.26)*1.352));
+    let fog=(mode===1||mode===4||mode===13)?0:max(0,min(1,(sqrt(X*X+Y*Y+Z*Z)/e.dist-.26)*1.352));
     fog=min(1,fog*fog*(3-2*fog)*(1+rain*.42));
     let color=pack(red+(hr-red)*fog,green+(hg-green)*fog,blue+(hb-blue)*fog);
     if(min(a,b,c)>=.065){triangle(r,h,a,s,o,b,t,p,c,color,mode);continue}
@@ -137,7 +166,7 @@ function Soft3D(canvas,transparent=false){
    if(!transparent){
     if(!cached)cached={pixels:pixels.slice(),depth:depth.slice()};
     else{cached.pixels.set(pixels);cached.depth.set(depth)}
-    cached.time=time;cached.key=eye.join()+look.join();cached.buffers=buffers.slice();
+    cached.lobby=lobby;cached.time=time;cached.key=eye.join()+look.join();cached.buffers=buffers.slice();
    }
   }
   batch(actors);

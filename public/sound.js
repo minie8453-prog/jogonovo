@@ -1,6 +1,6 @@
 'use strict';
 function ForestSound(){
- let ac,vol,breeze,rain,brook,soon=0,foot=0;
+ let ac,vol,breeze,rain,brook,soon=0,foot=0,drop=0;
  function noise(freq,type){
   const b=ac.createBuffer(1,ac.sampleRate*3,ac.sampleRate),a=b.getChannelData(0);
   for(let i=0;i<a.length;i++)a[i]=Math.random()*2-1;
@@ -35,6 +35,20 @@ function ForestSound(){
    filter.frequency.exponentialRampToValueAtTime(260,ac.currentTime+len);g.gain.value=sharp?.257:.184;
    src.connect(filter).connect(g).connect(vol);src.start();return;
   }
+  if(['sand','earth','stone','vein'].includes(name)){
+   if(!vol)return;
+   const [freq,len,amp]={earth:[544,.251,.54],sand:[2604,.322,.189],stone:[1198,.139,.41],vein:[1850,.173,.339]}[name];
+   const buf=ac.createBuffer(1,Math.ceil(ac.sampleRate*len),ac.sampleRate),arr=buf.getChannelData(0);
+   for(let i=0;i<arr.length;i++)arr[i]=(Math.random()*2-1)*(1-i/arr.length)**2;
+   const f=ac.createBiquadFilter(),src=ac.createBufferSource(),g=ac.createGain();
+   src.buffer=buf;f.type='bandpass';f.frequency.value=freq;f.frequency.exponentialRampToValueAtTime(freq*.31,ac.currentTime+len);
+   g.gain.value=amp;src.connect(f).connect(g).connect(vol);src.start();
+   if(name==='stone'||name==='vein'){
+    tone(445,122,.124,.153,0,'triangle');tone(927,726,.175,.077,.032);
+    if(name==='vein'){tone(1175,1175,.36,.073,.05);tone(1760,1760,.51,.041,.103)}
+   }else tone(name==='earth'?142:267,48,.18,.126,0,'triangle');
+   return;
+  }
   if(name==='mineral'){tone(1440,1089,.165,.081,0,'triangle');tone(2713,2622,.31,.043,.016)}
   else if(name==='wood'){tone(169,69,.141,.21,0,'triangle');tone(422,121,.089,.106,.024,'triangle')}
   else if(name==='pulse')tone(721,93,.15,.143,0,'triangle');
@@ -49,12 +63,18 @@ function ForestSound(){
   if(!vol||ac.state!=='running')return;
   let player=g?.p;
   const water=g?Math.max(0,1-Math.abs(g.w.river(player.x,player.z))/9):.23;
-  rain.setTargetAtTime(rainfall*.087,ac.currentTime,.2);
+  const indoors=player&&g.s.base['r'+World.key(Math.round(player.x/3),Math.round(player.z/3))];
+  rain.setTargetAtTime(rainfall*(indoors?.036:.086+.012*Math.sin(t*.83)),ac.currentTime,.32);
+  if(rainfall>.23&&t>drop){
+   drop=t+.104+Math.random()*.51;
+   const q=indoors?396:803+Math.random()*671;
+   tone(q,q*1.4,.059+.055*Math.random(),rainfall*.027,0,'triangle');
+  }
   breeze.setTargetAtTime(.127+Math.sin(t*.42)*.045,ac.currentTime,.28);
   brook.setTargetAtTime(water*.19,ac.currentTime,.2);
   if(soon<t){
    soon=t+2+Math.random()*6;
-   if(day>.39&&!rainfall){tone(1520,2380,.194,.035);tone(2410,1720,.267,.022,.167)}
+   if(day>.39&&rainfall<.06){tone(1520,2380,.194,.035);tone(2410,1720,.267,.022,.167)}
    else tone(3050,3440,.136,.016);
   }
   if(player?.moving&&t>foot){

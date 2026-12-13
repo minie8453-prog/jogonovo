@@ -42,6 +42,18 @@ const Motion=(()=>{
    [0,.574,-.674,-.77,-.25,-.32,-.041,0],[.24,.591,-.438,-.644,-.538,-.165,-.061,-.55],
    [.427,.273,-.315,-.963,-.264,-.798,.305,.77],[.62,.29,-.493,-.934,-.232,-.916,.249,.8],
    [1,.574,-.674,-.77,-.25,-.32,-.041,0]]},
+  shovel:{length:.62,hit:.468,keys:[
+   [0,.555,-.632,-.878,-.404,-.535,.019,0],[.23,.627,-.45,-.721,-.94,-.46,-.313,-.58],
+   [.468,.283,-.254,-1.03,-.096,-1.19,.331,.454],[.591,.17,-.359,-1.03,-.081,-1.371,.162,.51],
+   [.768,.373,-.327,-.812,-.63,-.714,.122,.201],[1,.555,-.632,-.878,-.404,-.535,.019,0]]},
+  hammer:{length:.89,hit:.49,keys:[
+   [0,.61,-.613,-.816,-.382,-.31,-.151,0],[.267,.573,-.246,-.728,-.464,.162,-.149,-.71],
+   [.363,.58,-.184,-.773,-.412,-.116,-.041,-.82],[.49,.275,-.343,-1.063,-.056,-1.015,.228,.793],
+   [.56,.207,-.407,-1.008,-.054,-1.139,.357,1],[.72,.321,-.42,-.981,-.163,-.94,.256,.541],[1,.61,-.613,-.816,-.382,-.31,-.151,0]]},
+  staff:{length:.683,hit:.457,keys:[
+   [0,.571,-.611,-.814,-.218,-.42,-.069,0],[.261,.658,-.51,-.654,.091,-.361,-.231,-.64],
+   [.457,.112,-.284,-1.027,.134,-1.212,.352,.78],[.549,-.064,-.38,-1.05,-.024,-1.08,.543,.87],
+   [.71,.12,-.61,-.912,-.11,-.65,.61,.295],[1,.571,-.611,-.814,-.218,-.42,-.069,0]]},
   hand:{length:.403,hit:.36,keys:[[0,.26,-.7,-.25,0,0,0,0],[.2,.3,-.6,-.19,0,0,0,-.42],[.36,.17,-.33,-.62,0,0,0,.7],[1,.26,-.7,-.25,0,0,0,0]]},
   food:{length:.83,hit:.63,keys:[
    [0,.28,-.58,-.5,0,0,0,0],[.29,.081,-.212,-.523,.35,-.12,.027,0],
@@ -73,7 +85,7 @@ const Motion=(()=>{
    state.reverse=state.clock-state.lastSword<1.36&&!state.reverse;
    state.lastSword=state.clock;
   }
-  const track=tool==='sword'&&state.reverse?'reverse':tool==='fruit'||tool==='stew'?'food':tool;
+  const track=tool==='sword'&&state.reverse?'reverse':tool==='fruit'||tool==='jam'||tool==='stew'?'food':tool;
   if(!Object.hasOwn(tracks,track))return false;
   state.cycle={tool,track,contact,fx,phase:0,done:false,whiff:false};
   return true;
@@ -101,10 +113,10 @@ const Motion=(()=>{
  function burst(s,n,kind){
   if(!n||!Number.isFinite(n.x))return;
   const wood=['tree','twig','bush'].includes(n.k);
-  const colors=wood?[0xffcc76,0xb46a32,0x8ada66]:n.k==='crystal'||n.k==='mob'?[0x74fcef,0x4bd4f5,0xc0fffa]:[0xffb33d,0xffedaa,0x9aabc1];
+  const colors=n.k==='ground'?n.mat==='glass'?[0x8be1da,0x4d9ba1]:n.mat==='iron'?[0xbabcca,0xe1d9c7]:n.mat==='copper'?[0xb26038,0xff9a44]:[n.col,0x886b51,0xc9b290]:wood?[0xffcc76,0xb46a32,0x8ada66]:n.k==='crystal'||n.k==='mob'?[0x74fcef,0x4bd4f5,0xc0fffa]:[0xffb33d,0xffedaa,0x9aabc1];
   for(let i=0;i<(kind==='harvest'?17:9);i++){
    const a=i*2.4,speed=1+Math.random()*2;
-   s.particles.push({x:n.x,y:n.y+min(.87,(n.h||1.6)*.68),z:n.z,vx:sin(a)*speed,vz:cos(a)*speed,vy:1.3+Math.random()*2.51,life:.28+Math.random()*.33,start:s.clock,col:colors[i%3],wood});
+   s.particles.push({x:n.x,y:n.y+(n.k==='ground'?.052:min(.87,(n.h||1.6)*.68)),z:n.z,vx:sin(a)*speed,vz:cos(a)*speed,vy:1.3+Math.random()*2.51,life:.28+Math.random()*.33,start:s.clock,col:colors[i%colors.length],wood,soil:n.k==='ground'});
   }
  }
  function pose(m,p,t){

@@ -4,11 +4,29 @@ Aventura de sobrevivência em primeira e terceira pessoa. Alfa para PC, teclado 
 
 [Jogar no Render](https://avesso-3d.onrender.com) · [Visão de produto e superprompt](SUPERPROMPT.md)
 
-## Alfa 0.2.0
+## Alfa 0.3.0
+
+O terreno recebe sombras de nuvens, vegetação agrupada, cores mais terrosas, matas com galhos e folhas, margens com espuma e chuva com respingos. Os mascates ficam em distritos esparsos, com uma barraca inicial garantida. Minérios de superfície se concentram em afloramentos.
+
+### Oficina e abrigo
+
+Abra **Inventário** (I) para conferir a mochila, equipar ferramentas, comer ou consultar receitas que usam um material. Abra **Fabricação** (C) para navegar entre **Início**, **Ferramentas**, **Armas**, **Construções** e **Comida**. Os cadeados indicam o que depende de uma bancada montada no mundo. A fogueira precisa estar perto para cozinhar.
+
+**B** abre diretamente Construções. Clique em uma peça disponível para entrar no modo de posicionamento. A roda do mouse e as teclas de 1 a 0 trocam a peça. Use **J** para a janela durante a construção e o botão direito para cancelar.
+
+- Mire na borda de um piso pronto para ampliar a casa na mesma altura. Pilares alcançam o terreno mais baixo. Encostas podem ser recortadas automaticamente em até 3,1 metros acima do piso vizinho. Desmontar a fundação desfaz o recorte sem apagar a mineração anterior.
+- Mire na borda para encaixar uma parede. Use **R** para trocar o lado. Selecione **Abrigo → Janela** e clique na parede já construída para abrir um vão. **X** sobre a janela restaura a parede.
+- Baú, fogueira e bancada aceitam posicionamento livre. Um toque em **R** gira 15 graus e segurar gira continuamente. A prévia considera o volume de outros móveis, o espaço de abertura das portas e as paredes.
+
+### Escavar e minerar
+
+A escavação é a céu aberto. A malha tem vértices a cada dois metros e desce em passos de meio metro até 12 metros abaixo do solo original. Cave uma rampa em vez de descer em linha reta. Com a pá equipada, use **Q** para preencher um buraco com terra, areia, argila ou pedra. Aterro escavado de novo rende terra e não concede XP.
+
+A pá remove as camadas macias. A picareta rompe rocha e extrai minérios. A marreta sísmica avança até duas camadas rochosas por golpe. Bioma e profundidade influenciam o material. A água, as bases e as barracas têm uma área de proteção, e invasores não podem escavar. O cajado de geada imobiliza Fiapos temporariamente.
+
+### Exploração e trocas
 
 As ferramentas têm movimentos próprios de preparação, contato e retorno. Mantenha o clique pressionado para repetir. Os cortes da espada alternam de direção. Em primeira pessoa, a cena fica livre quando as mãos estão vazias. Use V para ver o viajante, a mochila e o movimento das articulações. A versão preserva o formato anterior dos mundos salvos.
-
-Em **B**, filtre as peças por categoria, gire o modelo na vitrine e veja os materiais que faltam. Escolha **Posicionar peça** e mire no chão. A roda do mouse ou as teclas de 1 a 0 mudam de peça sem fechar o modo de construção. Com o botão direito, volte às ferramentas. O catálogo de fabricação fica em **C**.
 
 Aperte **E** diante do mascate. Escolha uma das quatro ofertas, ajuste o número de lotes e confira os saldos da mochila antes de confirmar. O anfitrião verifica o preço do dia e todos os materiais em uma única operação.
 
@@ -21,7 +39,7 @@ Use Node.js 22 ou 24. Na pasta do projeto, execute `npm test` para testar e `npm
 1. Clique em **Novo mundo**, escolha uma semente e inicie. Mire no galho e pressione E. Pegue a pedra pequena à direita e faça o machado em C.
 2. Corte árvores, recolha pedra e acenda uma fogueira com B. Ela cura, define o retorno e afasta os Fiapos à noite. Sopa exige estar perto do fogo. A chuva aumenta o consumo de comida fora de uma cobertura.
 3. Faça a picareta e extraia ferro de rochas com veios prateados e vidro de lua dos cristais azuis. Nas coordenadas X −8 e Z −8 há uma barraca com trocas que mudam a cada dia.
-4. Monte a bancada e, a até sete metros dela, construa o Tear com seis pedras, dois ferros e dois vidros de lua. Use E no arco para abrir uma sala. Encontre os cinco biomas no atlas e construa o Farol. Depois disso é possível continuar expandindo a base.
+4. Monte a bancada e construa o Tear com seis pedras, dois ferros e dois vidros de lua. Use E no arco para abrir uma sala. Encontre os cinco biomas no atlas e construa o Farol. Depois disso é possível continuar expandindo a base.
 
 | Controle | Ação |
 |---|---|
@@ -29,6 +47,7 @@ Use Node.js 22 ou 24. Na pasta do projeto, execute `npm test` para testar e `npm
 | Shift, Espaço | Correr, pular |
 | E, clique esquerdo | Interagir, coletar ou atacar |
 | 1 a 5, F | Mãos, machado, picareta, espada, tocha e alimentação com F |
+| 6 a 8, Q | Pá, marreta e cajado. Q com a pá para aterrar |
 | I, C, B | Mochila, fabricação e construção |
 | Clique, R, botão direito | Colocar, girar e cancelar a prévia |
 | X | Desmontar peça própria, com devolução parcial |
@@ -48,18 +67,20 @@ O navegador do anfitrião executa a simulação, valida as ações e mantém o s
 
 - Saves locais por navegador, dispositivo e endereço. Salvamento automático a cada 15 segundos e ao sair. Faça cópias em P antes de apagar dados ou trocar de computador. Restaure apenas cópias próprias em Meus mundos.
 - Malha tridimensional contínua com regiões de 24 metros, cache limitado, descarte por distância, detalhes simplificados ao longe e modo econômico com resolução reduzida e 30 quadros por segundo como teto. O mapa cresce por demanda. A precisão numérica limita distâncias extremas. Não há edição volumétrica do subsolo.
-- Biomas, rios, vegetação e mercadores são reconstruídos a partir da semente. O save guarda construções e alterações, personagem, relógio e clima. Recursos voltam depois de alguns dias. A capacidade do armazenamento do navegador e o tamanho da base afetam mundos antigos.
+- Biomas, rios, vegetação e mercadores são reconstruídos a partir da semente. O save guarda construções, profundidades alteradas, personagem, relógio e clima. Saves anteriores mantêm a base e os itens, mas plantas, minérios e mascates podem mudar de lugar. Recursos voltam depois de alguns dias. A capacidade do armazenamento do navegador e o tamanho da base afetam mundos antigos.
 - Versão experimental de dois jogadores. Uma região altamente construída pode exceder o limite da mensagem online. O transporte HTTP pode resultar em atraso. Não há conta central, proteção competitiva contra alteração de saves, reconexão automática de uma visita nem invasões offline.
 - Os testes de rede executam dois clientes locais com o transporte HTTP. Uma sessão WebRTC entre redes externas requer teste em computadores distintos.
 
 ## Organização
 
 - `public/world.js` define a semente, relevo, nós coletáveis e catálogo de itens.
+- `public/planning.js` calcula encaixes, apoios e interseções entre peças.
+- `public/catalog.js` e `public/catalog.css` apresentam inventário, fabricação e comércio.
 - `public/sim.js` controla física, sobrevivência, fabricação e regras de interação.
 - `public/models.js`, `public/scene.js` e `public/gpu.js` criam a geometria, as câmeras e a iluminação.
 - `public/app.js` coordena controles, menus, HUD e persistência. `public/sound.js` sintetiza o som.
 - `public/link.js` e `server.js` fazem o pareamento. `GET /health` informa a versão.
-- `tests/game.test.js` verifica terreno, progressão, construção, comércio, combate, modelos e rede.
+- `tests/` cobre terreno, progressão, construção, comércio, combate, menus, modelos e rede.
 
 Para publicar no Render, use Web Service, Node, plano Free, build `npm test` e início `npm start`. Use uma instância. As salas temporárias ficam em memória e são encerradas em uma nova implantação.
 

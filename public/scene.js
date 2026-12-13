@@ -5,7 +5,7 @@ function Scene(canvas){
  const {hash,clamp,mix,distance,SIZE}=World;
  const {Mesh,tint,blend,add,mul,unit,cross}=Art;
  const {PI,sin,cos,min,max,abs,sqrt,hypot,floor}=Math;
- const palette=[0x6aad53,0x48914f,0x6c9986,0xe7b268,0x529c80];
+ const TAU=PI*2,palette=[0x63764b,0x455c3e,0x556860,0xa7754c,0x435f4e];
  const changing=new Mesh(330000),hands=new Mesh(45000),region=new Mesh(330000);
  let turn=0,spin=0;
  let chunks=new Map(),lastWorld,wet=0,still,revision='';
@@ -20,7 +20,16 @@ function Scene(canvas){
   let a=ring(0,.51),b=ring(0,1);
   for(let j=1;j<=N;j++){
    let c=ring(j,.51),d=ring(j,1);
-   g.tri(mid,a,c,tint(col,.552),8);g.quad(a,b,d,c,tint(col,.787),8);
+   if(typeof col==='function'){
+    const face=(u,v,w,ca,cb,cc)=>{
+     g.tri(u,v,w,ca,8);g.data.set(cb,g.size-14);g.data.set(cc,g.size-4);
+    };
+    const A=tint(col(a),.784),C=tint(col(c),.784),D=col(d);
+    face(mid,a,c,tint(col(mid),.416),A,C);
+    face(a,b,d,A,col(b),D);face(a,d,c,A,D,C);
+   }else{
+    g.tri(mid,a,c,tint(col,.552),8);g.quad(a,b,d,c,tint(col,.787),8);
+   }
    a=c;b=d;
   }
  }
@@ -34,62 +43,137 @@ function Scene(canvas){
    }
   }
  }
+ // Recorta uma face no nível da água. O mesmo algoritmo revela os estratos da escavação.
+ function clip(poly,level,below,axis=1){
+  const out=[];
+  let prev=poly[poly.length-1];
+  for(const v of poly){
+   let a=prev[axis]-level,b=v[axis]-level;
+   if(a*b<0)out.push(v.map((p,j)=>mix(p,prev[j],b/(b-a))));
+   if(below?b<=0:b>=0)out.push(v);
+   prev=v;
+  }
+  return out;
+ }
+ function waterFace(g,face){
+  if(face.every(a=>a[1]>.02))return;
+  let sub=clip(face,.023,true);
+  for(const [level,id,c] of [[-.097,4,0xd2e3d6],[-.41,13,0x76a59a],[-1000,1,0x37686c]]){
+   if(sub.length<3)break;
+   const row=clip(sub,level,false);
+   const flat=row.map(([x,h,z])=>[x,0,z]);
+   for(let i=2;i<flat.length;i++){
+    g.tri(flat[0],flat[i-1],flat[i],c,id);
+    const start=g.size-30;
+    // O canal vermelho armazena a profundidade interpolada.
+    for(const [u,n] of [0,i-1,i].entries())g.data[start+u*10+6]=max(0,-row[n][1]);
+   }
+   sub=clip(sub,level,true);
+  }
+ }
+ function strata(g,w,face,soil){
+  const verts=face.map(([x,y,z])=>[x,y,z,w.depth(x,z)]);
+  const point=verts.reduce((p,q)=>p[3]>q[3]?p:q);
+  if(!point[3])return false;
+  let rest=verts;
+  const low=min(...verts.map(p=>p[3]));
+  const draw=(poly,col)=>{
+   for(let i=2;i<poly.length;i++)g.tri(poly[0],poly[i-1],poly[i],col,14);
+  };
+  for(let h=0;h<=point[3]&&rest.length>=3;h++){
+   if(h+.5<low)continue;
+   const l=w.layer(point[0],point[2],h);
+   const poly=clip(rest,h+.5,true,3);
+   if(poly.length>=3){
+    const c=h===0?soil:tint(l.col,(h%2?.99:.905)*(1-.012*h));
+    draw(poly,c);
+    if(['iron','glass','copper'].includes(l.mat)){
+     const mul=clip(clip(poly,h-.08,false,3),h+.143,true,3);
+     const color={glass:0x70c6c0,iron:0xb4b6be,copper:0xc77a51}[l.mat];
+     draw(mul.map(([x,y,z,d])=>[x,y+.016,z,d]),color);
+    }
+   }
+   rest=clip(rest,h+.5,false,3);
+  }
+  return true;
+ }
  function terrain(w,cx,cz,s,detail){
   const g=region.reset(),X=cx*SIZE,Z=cz*SIZE;
-  let water=false;
-  const h=Array.from({length:13},(_,i)=>Array.from({length:13},(_,j)=>[X+i*2,w.elev(X+i*2,Z+j*2),Z+j*2]));
+  const surfaces=Array.from({length:13},(_,i)=>Array.from({length:13},(_,j)=>{
+   const x=X+i*2,z=Z+j*2,h=w.elev(x,z),t=w.biome(x,z),bed=w.natural(x,z);
+   const l=World.noise(x/8,z/8,w.seed)*.73+World.noise(x/2.8,z/2.8,w.seed+19)*.27;
+   let c=blend(palette[t],[0x9d925d,0x807849,0x7e8176,0xccac7d,0x6c7656][t],l);
+   const rock=World.noise(x/13,z/13,w.seed+431);
+   if(rock>.574)c=blend(c,t===3?0x977655:0x797467,clamp((rock-.574)*3.49,0,.95));
+   let rough=World.noise(x/3.72,z/3.72,w.seed+234);
+   if(rough>.619)c=blend(c,t===3?0xb58661:0x917551,(rough-.619)*1.84);
+   if(bed<.86)c=blend(c,bed<.084?0x6a7163:0xc9af80,clamp(1.32-bed*1.54,0,1));
+   if(bed>10&&t===2)c=blend(c,0xd1d5ca,clamp((bed-10)*.54,0,1));
+   return {p:[x,h,z],q:[x,bed,z],c:tint(c,.834+.291*l),dug:w.depth(x,z)>0,bed};
+  }));
   for(let i=0;i<12;i++)for(let j=0;j<12;j++){
-   let a=h[i][j],b=h[i+1][j],c=h[i+1][j+1],d=h[i][j+1],x=a[0]+1,z=a[2]+1;
-   const y=(a[1]+c[1])/2,r=hash(x,z,381+w.seed),t=w.biome(x,z);
-   let col=palette[t];
-   if(y<.54)col=y<.02?0x42858a:0xe5c687;
-   else if(y>10)col=t===2?0xcde3df:0x87937a;
-   else if(t===0)col=blend(col,0xc4c45e,World.noise(x/7,z/7,w.seed)*.66);
-   if(min(a[1],b[1],c[1],d[1])<.12)water=true;
-   g.tri(a,c,b,tint(col,.94+r*.103),8);g.tri(a,d,c,tint(col,.933+r*.129),8);
-   if(!detail||y<.05)continue;
-   const green=tint(col,.69+r*.244);
-   if(t===3||y<.58){
-    if(r<.44)g.gem(x,y+.028,z,.116,.063,.155,0xc0855c,0,4);
+   const a=surfaces[i][j],b=surfaces[i+1][j],c=surfaces[i+1][j+1],d=surfaces[i][j+1],x=a.p[0]+1,z=a.p[2]+1;
+   const y=(a.p[1]+c.p[1])/2,r=hash(x,z,381+w.seed),t=w.biome(x,z);
+   const col=blend(a.c,c.c,.5),cut=a.dug||b.dug||c.dug||d.dug;
+   for(const tri of [[a,c,b],[a,d,c]]){
+    if(!cut||!strata(g,w,tri.map(v=>v.p),col)){
+     g.tri(tri[0].p,tri[1].p,tri[2].p,col,8);
+     for(let v=0;v<3;v++)g.data.set(tri[v].c,g.size-24+10*v);
+    }
+    if(tri.some(v=>v.bed<.027))waterFace(g,tri.map(v=>v.q));
+   }
+   if(cut||!detail||y<.042||s.base['g'+World.key(Math.round(x/3),Math.round(z/3))])continue;
+   const green=tint(col,.757+r*.237);
+   if(t===3||y<.67){
+    if(r<.254)g.gem(x,y+.014,z,.163,.081,.118,t===3?0x976545:0x7d7163,0,5);
+    if(y>.104&&y<.43&&r>.32){
+     for(let l=0;l<7;l++){
+      const u=x+.287*sin(l*4),v=z+.217*cos(l*4),h=w.height(u,v);
+      const tip=[u+.137*sin(l),h+.421+.31*hash(i,l,j),v+.072];
+      g.tri([u-.042,h-.021,v],[u+.041,h-.021,v],tip,l%2?0x77805a:0x657145,3);
+      if(l%3===1)g.gem(...tip,.028,.109,.024,0x90663d,3,4);
+     }
+    }
     continue;
    }
-   for(let f=0;f<4;f++){
-    let dx=x+(hash(x,f+z,52)-.5)*1.95,dz=z+(hash(x,z,f+50)-.5)*1.94,dy=w.height(dx,dz)-.025;
-    let H=.132+r*.199;
-    for(let l=-1;l<=1;l++){
-     const u=dx+.047*l;
-     g.tri([u-.041,dy,dz+.064*l],[u+.047,dy,dz+.032*l],[u+.123*l+.035,dy+H*(1-.29*abs(l)),dz-.044],l===0?green:tint(col,1.067),3);
-    }
-    if(r>.85&&f===1){
-     const bloom=r>.957?0xff8a4b:t===1?0xff729c:0xfffae1;
-     for(let k=0;k<4;k++){
-      const a=k*1.571;
-      g.tri([dx,dy+H-.067,dz],[dx+.113*sin(a),dy+H+.018,dz+.113*cos(a)],[dx+.099*cos(a),dy+H+.032,dz-.099*sin(a)],bloom,3);
-     }
-     g.gem(dx,dy+H,dz,.047,.041,.047,0xffce28,0,4);
+   const meadow=World.noise(x/6,z/6,w.seed+2);
+   if(r<.194){
+    for(let f=1;f<=7;f++){
+     const a=x+.69*sin(f*5),b=z+.84*cos(f*3.7),h=w.height(a,b)+.016;
+     g.tri([a-.091,h,b-.04],[a+.159,h,b+.024],[a+.056,h+.004,b+.069],tint(col,f%2?.776:1.119),8);
     }
    }
-   if(r<.36){
-    let pale=tint(col,1.087);
-    for(let i=0;i<5;i++){
-     const u=x+.421*sin(7*i),v=z+.395*cos(4*i),h=w.height(u,v)+.013;
-     g.tri([u-.104,h,v-.034],[u+.16,h,v+.011],[u,h,v+.055],pale);
+   const count=meadow>.51?5:2;
+   for(let f=0;f<count;f++){
+    const dx=x+(hash(x,f+z,52)-.5)*1.95,dz=z+(hash(x,z,f+50)-.5)*1.94,dy=w.height(dx,dz)-.026;
+    const H=(.114+r*.31)*(.52+meadow);
+    for(let l=-2;l<=2;l++){
+     const u=dx+.027*l;
+     g.tri([u-.027,dy,dz+.037*l],[u+.033,dy,dz+.017*l],[u+.113*l+.016,dy+H*(1-.18*abs(l)),dz-.042],l%2?green:tint(col,1.21),3);
+    }
+    if(r>.774&&meadow>.424&&f%2===0){
+     const bloom=t===1?0xd48c88:r>.893?0xd2a353:0xe8dfc7;
+     for(let k=0;k<5;k++){
+      const A=k*TAU/5;
+      g.tri([dx,dy+H-.042,dz],[dx+.083*sin(A),dy+H+.023,dz+.083*cos(A)],[dx+.045*cos(A),dy+H+.009,dz-.059*sin(A)],bloom,3);
+     }
+     g.gem(dx,dy+H,dz,.032,.026,.032,0xbf944b,0,4);
     }
    }
   }
-  if(water)g.quad([X,0,Z],[X,0,Z+SIZE],[X+SIZE,0,Z+SIZE],[X+SIZE,0,Z],0x418ca2,1);
+  // As bordas da sombra usam a cor interpolada do chão debaixo de cada vértice.
+  const groundColor=([x,y,z])=>{
+   const u=clamp((x-X)/2,0,11.999),v=clamp((z-Z)/2,0,11.999),i=floor(u),j=floor(v);
+   const a=u-i,b=v-j,A=surfaces[i][j].c,B=surfaces[i+1][j+1].c,C=(a>b?surfaces[i+1][j]:surfaces[i][j+1]).c;
+   return A.map((c,k)=>c*(1-max(a,b))+B[k]*min(a,b)+C[k]*abs(a-b));
+  };
   for(let n of w.chunk(cx,cz)){
    if(s.cut[n.id])continue;
    if(detail){
-    const r=({shop:1.93,tree:1.55,bush:1.08,twig:.53,pebble:.489,crystal:.86})[n.k]||1.14;
-    shade(g,n.x,n.z,r,w.height,n.y<.52?0xe0c483:palette[n.b]);
+    const r=({shop:1.83,tree:1.68,bush:1.08,twig:.53,pebble:.489,crystal:.86})[n.k]||1.14;
+    if(!w.depth(Math.round(n.x/2)*2,Math.round(n.z/2)*2))shade(g,n.x,n.z,r,w.height,groundColor);
     Art.node(g,n);
-   }
-   else if(n.k==='tree'){
-    g.place(n.x,n.y,n.z);
-    g.log([0,-.4,0],[0,3,0],.28,.146,0x865435,4);
-    g.gem(0,3.46,0,1.83,2.37,1.83,[0x609645,0xe98299,0x297263,0x879438,0x388870][n.b],0,4);
-   }
+   }else if(n.k==='tree')Art.node(g,n,false);
   }
   return gpu.upload(g.a);
  }
@@ -98,15 +182,19 @@ function Scene(canvas){
   const land=(x,z)=>.71+.063*x+.055*z+min(0,z+4)*.4+max(0,abs(x)-6)*.14;
   for(let x=-24;x<24;x++)for(let z=-18;z<6;z++){
    let h=land(x,z),r=hash(x,z,0);
-   g.quad([x,h,z],[x,land(x,z+1),z+1],[x+1,land(x+1,z+1),z+1],[x+1,land(x+1,z),z],tint(h<.23?0xdba55d:0x809043,.78+.38*r));
+   g.quad([x,h,z],[x,land(x,z+1),z+1],[x+1,land(x+1,z+1),z+1],[x+1,land(x+1,z),z],tint(h<.23?0xb18a56:0x697345,.78+.38*r));
+   if(h<.61){
+    const a=[x,h,z],b=[x+1,land(x+1,z),z],c=[x+1,land(x+1,z+1),z+1],d=[x,land(x,z+1),z+1];
+    waterFace(g,[a,b,c]);waterFace(g,[a,c,d]);
+   }
    if(h>.22&&r>.14)for(let j=0;j<11;j++){
     let X=x+hash(x,j,z),Z=z+hash(z,j,x+54),Y=land(X,Z);
     let ht=.105+hash(j,z,x)*.32;
-    g.tri([X-.052,Y-.03,Z],[X+.059,Y-.03,Z],[X+.104,Y+ht,Z],tint(0x97a246,.47+.57*r),3);
+    g.tri([X-.052,Y-.03,Z],[X+.059,Y-.03,Z],[X+.104,Y+ht,Z],tint(0x879256,.47+.57*r),3);
     if(j===0&&r>.72)g.gem(X,Y+ht,Z,.094,.07,.082,0xffc644,0,4);
    }
   }
-  g.quad([-85,0,4],[85,0,4],[85,0,-89],[-85,0,-89],0x3abaca,1);
+  g.quad([-85,0,-18],[85,0,-18],[85,0,-89],[-85,0,-89],[2,0,0],1);
   for(let i=0;i<48;i++){
    let x=i*3-72,z=-41-32*hash(i,1),h=9+hash(2,i)*18-9*Math.exp(-((x-7)**2)/180);
    g.log([x,-5,z],[x+3,h,z],16,0,0x56577b,6);
@@ -121,7 +209,7 @@ function Scene(canvas){
   for(let [x,z,b,r,sc] of [[-6,-4,2,.7,2],[-3.5,-2.7,0,.21,1.24],[6.49,-3.28,0,.18,1.71],[6.9,-5,2,.14,1.25],[-8,-6,0,.7,1.64],[8,-7,1,.2,1.71]]){
    g.place(x,land(x,z),z,0,sc);Art.tree(g,b,r);
   }
-  shade(g,1.636,-3.19,.84,land,0x809043);shade(g,.553,-2.48,1.09,land,0x809043);
+  shade(g,1.636,-3.19,.84,land,0x70754a);shade(g,.553,-2.48,1.09,land,0x70754a);
   for(let i=0;i<12;i++){
    const x=2.42+i*.089,z=-1.9-.172*i;
    g.place(x,land(x,z),z);
@@ -181,7 +269,7 @@ function Scene(canvas){
       const h=y-n.y,d=hypot(n.x-x,n.z-z);
       if(n.k==='tree'&&h<7&&d<(h>1.8?2.5:.48)||n.k==='shop'&&d<1.7&&h<3)blocked=true;
      });
-     if(blocked||w.height(x,z)+.32>y||game.sim.ground(x,z)>y||Object.values(s.base).some(b=>(b.k==='wall'||b.k==='roof'||b.k==='door'&&!b.open)&&hypot(b.x-x,b.z-z)<1.53&&b.y+b.h>y))break;
+     if(blocked||w.height(x,z)+.32>y||game.sim.ground(x,z)>y||Object.values(s.base).some(b=>(b.k==='wall'||b.k==='window'||b.k==='roof'||b.k==='door'&&!b.open)&&hypot(b.x-x,b.z-z)<1.53&&b.y+b.h>y))break;
      eye=[x,y,z];armLength=a;
     }
     if(armLength<1.15){eye=[p.x,p.y+1.55,p.z];third=false}
@@ -202,26 +290,36 @@ function Scene(canvas){
    let budget=chunks.size?2:5;
    for(let {i,j,id,d,show,detail} of todo.sort((a,b)=>a.d-b.d)){
     let b=chunks.get(id);
-    if((!b||b.detail!==detail&&abs(d-(low?34:49))>3)&&(d<22||budget>0)){
+    if((!b||b.stamp!==w.stamp(i,j)||b.detail!==detail&&abs(d-(low?34:49))>3)&&(d<22||budget>0)){
      if(b)gpu.dispose(b);budget--;
      b=terrain(w,i,j,s,detail);
-     Object.assign(b,{i,j,detail,mask:w.chunk(i,j).filter(n=>s.cut[n.id]).map(n=>n.id).join('/')});chunks.set(id,b);
+     Object.assign(b,{i,j,detail,stamp:w.stamp(i,j),mask:w.chunk(i,j).filter(n=>s.cut[n.id]).map(n=>n.id).join('/')});chunks.set(id,b);
     }
     if(b){b.near=d<42;b.show=show;buffers.push(b)}
    }
    if(p.tool==='torch')fires.push(p.x,p.y+1.72,p.z,5+sin(t*8)*.31);
    for(let b of Object.values(s.base)){
     if(distance(b,p)>75)continue;
-    Art.building(dyn,b,0,t);
+    if(game.preview?.replace?.id===b.id)continue;
+    Art.building(dyn,b,0,t,w.height);
     if((b.k==='fire'||b.k==='gate'||b.k==='beacon')&&distance(b,p)<14&&fires.length<16)
      fires.push(b.x,b.y+1.46,b.z,b.k==='gate'?-4:4.3+sin(t*7)*.46);
    }
    if(!low)flock(dyn,p.x+21*sin(t*.137),p.y+12.978,p.z-19*cos(t*.137),t);
    if(game.preview){
     let {n,why}=game.preview;
-    Art.building(dyn,n,why?6:5,t);
+    Art.building(dyn,n,why?6:5,t,w.height);
     // As cantoneiras marcam o quadrado de encaixe de 3 m.
     const col=why?0xff6045:0x5cffca;
+    if(['bench','chest','fire'].includes(n.k)){
+     dyn.place(n.x,n.y+.06,n.z,n.rot*PI/2);
+     const [W,D]=n.k==='bench'?[1.05,.635]:n.k==='chest'?[.783,.586]:[.839,.839];
+     for(const j of [-1,1]){
+      dyn.log([W*j,0,D],[W*j,0,-D],.022,.022,col,4,2);
+      dyn.log([-W,0,D*j],[W,0,D*j],.022,.022,col,4,2);
+     }
+     dyn.tri([-.153,0,-D-.05],[.153,0,-D-.05],[0,.018,-D-.304],col,2);
+    }else if(n.k!=='window'){
     const X=Math.round(n.x/3)*3,Z=Math.round(n.z/3)*3;
     dyn.place();
     for(let j of [-1,1])for(let l of [-1,1]){
@@ -230,10 +328,24 @@ function Scene(canvas){
      dyn.log(pt(x,z),pt(x-.42*j,z),.028,.012,col,4,2);
      dyn.log(pt(x,z),pt(x,z-.42*l),.028,.012,col,4,2);
     }
+    }
+   }
+   if(!game.preview&&['shovel','hammer','pick'].includes(p.tool)){
+    const hit=game.sim.target(p,game.mobs,game.other);
+    if(hit?.k==='ground'){
+     const good=hit.kind==='soft'?p.tool==='shovel':hit.kind==='hard'&&p.tool!=='shovel';
+     const col=good?0xdac899:0xc7805b;
+     dyn.place();
+     for(let i=0;i<16;i++){
+      const pt=a=>{const x=hit.gx+.46*sin(a),z=hit.gz+.46*cos(a);return [x,w.height(x,z)+.041,z]};
+      dyn.log(pt(i*TAU/16),pt((i+.71)*TAU/16),.012,.01,col,4,2);
+     }
+    }
    }
    for(let m of game.mobs){
     dyn.place(m.x,m.y+.22+.123*sin(t*4),m.z,Math.atan2(p.x-m.x,m.z-p.z));
     Art.fiapo(dyn,t,m.flash>0);
+    if(m.frost)for(let i=0;i<7;i++)dyn.gem(.58*sin(i),.31+.147*cos(t*3+i),.58*cos(i),.093,.353,.096,0xa2dede,2,4);
    }
    for(let v of [third?p:null,game.other])if(v&&distance(p,v)<72){
     if(!v.swim&&v.y-w.height(v.x,v.z)<.1)shade(dyn,v.x,v.z,.59,w.height,palette[w.biome(v.x,v.z)]);
@@ -244,17 +356,41 @@ function Scene(canvas){
    for(let a of game.motion?.particles||[]){
     const age=game.motion.clock-a.start,r=.053*(1-age/a.life);
     dyn.place(a.x+a.vx*age,a.y+a.vy*age-5*age*age,a.z+a.vz*age,age*12);
-    dyn.gem(0,0,0,r*.65,r*1.44,r*.69,a.col,a.wood?0:2,3);
+    dyn.gem(0,0,0,r*.65,r*1.44,r*.69,a.col,a.wood||a.soil?0:2,3);
 
+   }
+  }
+  if(!lobby&&wet>.04){
+   // Salpicos posicionados no chão e ondulações no rio, com oclusão 3D.
+   dyn.place();
+   const centerX=Math.round(p.x/9)*9,centerZ=Math.round(p.z/9)*9;
+   for(let j=0;j<(low?68:172)*wet;j++){
+    const x=centerX+25*hash(j,746)-12,z=centerZ+25*hash(873,j)-12;
+    const dx=x-p.x,dz=z-p.z;
+    if(dx*sin(yaw)-dz*cos(yaw)<-.6||hypot(dx,dz)>12.5)continue;
+    const grid=World.key(Math.round(x/3),Math.round(z/3));
+    if(s.base['r'+grid])continue;
+    const water=w.wet(x,z)&&!s.base['g'+grid];
+    const y=water?.051:game.sim.ground(x,z)+.034,u=(t*(water?1.2:2.44)+j*.637)%1;
+    if(water){
+     const L=.082+u*.325;
+     for(let i=0;i<8;i++){
+      const pt=(k,r)=>[x+sin(k*PI/4)*r,y,z+cos(k*PI/4)*r];
+      dyn.tri(pt(i,L),pt(i+1,L),pt(i+1,L+.023*(1-u)),0xabc3c0);
+     }
+    }else{
+     const h=.154*4*u*(1-u);
+     for(let side of [-1,1])dyn.tri([x+side*.094*u,y+h,z],[x+side*.13*u,y+h+.019,z],[x+side*.11*u,y+.69*h,z+.021],0xadbab4);
+    }
    }
   }
   const look=[sin(yaw)*cos(pitch),sin(pitch),-cos(yaw)*cos(pitch)],right=[cos(yaw),0,sin(yaw)],up=cross(right,look);
   const a=lobby?.178:(s.time/720-.25)*PI*2,day=clamp(.56+sin(a)*2.52,0,1),dusk=max(0,1-abs(sin(a))*2.66);
   const sun=lobby?unit([.201,.235,-1]):unit([cos(a)*.72,max(.085,abs(sin(a))),-cos(a)*.76]);
   wet=mix(wet,!lobby&&s.rain?1:0,min(1,dt*.57));
-  let horizon=blend(blend(0x364669,0xb9e5f6,day),0xffab69,dusk*.924);
+  let horizon=blend(blend(0x3b4860,0xc5d5da,day),0xe7b085,dusk*.932);
   if(lobby)horizon=blend(0xf98967,0xffc673,.48);
-  horizon=blend(horizon,0x596879,wet*.762);
+  horizon=blend(horizon,0x73818a,wet*.81);
   let light=tint(blend([1,.97,.83],[1.3,.65,.31],dusk),(.21+day*.86)*(1-wet*.76));
   const f=lobby?min(1.68,ratio*1.08):1.32;
   if(!lobby&&!third){

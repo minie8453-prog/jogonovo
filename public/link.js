@@ -66,7 +66,7 @@ function Link(api){
   L.raid=msg.raid;L.end=msg.raid?Date.now()+240000:0;
   let v=World.player(api.clean(msg.name),Number.isInteger(msg.color)&&msg.color>=0&&msg.color<5?msg.color:1);
   v.x=gate.x;v.z=gate.z;v.y=g.sim.ground(v.x,v.z);v.home=[v.x,v.z];v.raid=L.raid;
-  v.bag={axe:1,pick:1,fruit:3};v.tool='axe';
+  v.bag={axe:1,pick:1,shovel:1,fruit:3};v.tool='axe';
   g.sim.guest=v;g.other=v;L.connected=true;
   if(!L.raid){api.note('Seu amigo atravessou o Tear.','return');rtc()}
   else g.flicker=performance.now()+8000;
@@ -84,7 +84,7 @@ function Link(api){
    if(/[<>&]|__proto__/.test(JSON.stringify(m)))return;
    if(!m.p||!m.owner||!m.p.bag||!Array.isArray(m.p.seen)||!Array.isArray(m.p.home)||!World.tools.includes(m.p.tool))return;
    if(![m.p.x,m.p.y,m.p.z,m.owner.x,m.owner.y,m.owner.z,m.time,m.day,m.seed,m.p.xp,m.p.food,m.p.hp,m.p.energy].every(x=>Number.isFinite(x)&&Math.abs(x)<1e10))return;
-   if(m.map&&(!m.map.base||!m.map.cut||!Object.values(m.map.base).every(n=>n&&World.build.includes(n.k)&&Number.isFinite(n.x)&&Number.isFinite(n.z)&&Number.isFinite(n.y))))return;
+   if(m.map&&(!m.map.base||!m.map.cut||!World.validSoil(m.map.soil)||!Object.values(m.map.base).every(n=>n&&World.build.includes(n.k)&&Number.isFinite(n.x)&&Number.isFinite(n.z)&&Number.isFinite(n.y))))return;
   }
   if(!Number.isSafeInteger(m.turn)||m.turn<=remoteTurn)return;
   remoteTurn=m.turn;
@@ -102,7 +102,10 @@ function Link(api){
     if(!m.map)return;
     g=api.start(m);L.connected=true;
    }
-   if(m.map){g.s.base=m.map.base;g.s.cut=m.map.cut}
+   if(m.map){
+    g.s.base=m.map.base;g.s.cut=m.map.cut;g.s.soil=m.map.soil||{};g.s.sharedBench=!!m.map.bench;
+    g.w?.apply(g.s.soil,g.s.base);
+   }
    Object.assign(g.s,{time:m.time,rain:m.rain,day:m.day});
    let view=[g.p.yaw,g.p.pitch];
    Object.assign(g.p,m.p);[g.p.yaw,g.p.pitch]=view;
@@ -137,7 +140,11 @@ function Link(api){
   }
   const {time,rain,day,seed,title,base,cut}=g.s;
   const owner={x:g.p.x,y:g.p.y,z:g.p.z,yaw:g.p.yaw,moving:g.p.moving,walk:g.p.walk,cd:g.p.cd,tool:g.p.tool,color:g.p.color,name:g.p.name,hp:g.p.hp};
-  let map={base:{},cut:{}};
+  let map={base:{},cut:{},soil:{},bench:!!g.sim.by(p,'bench',Infinity)};
+  for(const [id,pair] of Object.entries(g.s.soil||{})){
+   const [x,z]=id.split(',').map(Number);
+   if(Math.hypot(x-p.x,z-p.z)<57)map.soil[id]=pair;
+  }
   for(let [id,b] of Object.entries(base))if(World.distance(b,p)<52)map.base[id]=b;
   for(let [id,value] of Object.entries(cut)){
    const [x,z]=id.split(',').map(Number);

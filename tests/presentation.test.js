@@ -98,3 +98,14 @@ test('todas as miniaturas 3D têm fundo transparente e silhueta visível',()=>{
   assert.ok(count>120&&count<.9*96*74,k+' '+count);
  }
 });
+test('Inventário e Fabricação compartilham o cabeçalho. Um clique inicia o posicionamento',()=>{
+ const {run,el}=browser();
+ run("game.p.bag={wood:30,stone:6};action('bag')");
+ for(const text of ['Inventário','Fabricação','Sem bancada','Equipamento'])assert.ok(el('panel').innerHTML.includes(text));
+ run("action('craft')");
+ for(const text of ['Início','Ferramentas','Armas','Construções','Comida','Bancada'])assert.ok(el('panel').innerHTML.includes(text));
+ run("action('category:Construções');action('filter:Abrigo')");
+ assert.match(el('panel').innerHTML,/piece:window/);
+ run("action('piece:window')");assert.equal(run('section'),'build');
+ run("action('piece:floor')");assert.equal(run('section'),'');assert.equal(run('game.part'),'floor');
+});

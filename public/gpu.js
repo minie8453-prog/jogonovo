@@ -6,13 +6,18 @@ attribute vec3 pos,normal,color;
 attribute float mat;
 uniform vec3 eye,right,up,look,sun,center;
 uniform vec2 focal;
-uniform float time,pass;
+uniform float time,pass,rain;
 varying vec3 P,N,C,S;
 varying float M;
 void main(){
  P=pos; C=color; N=normal; M=mat;
- if(mat==3.) P.x+=sin(time*2.1+P.x+P.z)*.065;
- if(mat==1.) P.y+=.039*sin(P.x+time)*cos(P.z*1.8+time);
+ if(mat==3.||mat==10.||mat==11.){
+  float wave=sin(P.x*.77+time*1.36+P.z*.68)*.043+sin(P.z*1.88+time*3.72)*.017;
+  float strength=mat==11.?1.28:(mat==10.?.72:.53);
+  P.x+=wave*strength*(1.+rain*.85);
+  P.z+=.37*wave*strength;
+ }
+ if(mat==1.||mat==4.||mat==13.)P.y+=.027*sin(P.x+time)*cos(P.z*1.8+time);
  vec3 delta=P-eye;
  vec3 axis=normalize(cross(vec3(0,1,0),sun));
  vec3 q=P-center;
@@ -28,6 +33,13 @@ uniform vec3 eye,sun,light,horizon;
 uniform float pass,time,dist,day,dusk,rain,lit;
 uniform sampler2D shade;
 uniform vec4 fires[4];
+float rand2(vec2 p){
+ vec3 a=fract(p.xyx*.1031);a+=dot(a,a.yzx+33.33);return fract((a.x+a.y)*a.z);
+}
+float fieldNoise(vec2 p){
+ vec2 i=floor(p),r=fract(p);r=r*r*(3.-2.*r);
+ return mix(mix(rand2(i),rand2(i+vec2(1.,0.)),r.x),mix(rand2(i+vec2(0.,1.)),rand2(i+1.),r.x),r.y);
+}
 float shadow(vec2 p){
  vec2 c=texture2D(shade,p).rg;
  return step(S.z*.5+.497,c.x+c.y/255.);
@@ -48,13 +60,32 @@ void main(){
   sh=.25*(shadow(a-b-b.yx)+shadow(a-b+b.yx)+shadow(a+b-b.yx)+shadow(a+b+b.yx));
  }
  vec3 base=C;
- if(material==1.){
-  float w=sin(P.z*6.+sin(P.x*2.+time)+time)*.5+.5;
+ bool water=material==1.||material==4.||material==13.;
+ float shine=0.;
+ if(water){
+  float depth=max(0.,C.r);
+  vec2 flow=vec2(P.x*1.82,P.z*3.36);
+  float w=fieldNoise(flow+vec2(.24,-.48)*time);
+  float r=fieldNoise(flow*2.9+vec2(-.36,-1.57)*time+w);
+  float shimmer=sin(P.z*14.+w*8.+time*2.+r*1.1);
   float f=pow(1.-abs(normalize(v).y),3.);
-  base=mix(vec3(.09,.605,.7),horizon,.68*f);
-  base+=vec3(.55,.421,.22)*pow(max(0.,dot(reflect(-normalize(v),normalize(vec3(sin(P.x+time)*.13,1.,w*.25))),sun)),22.);
-  base+=smoothstep(.94,.98,w)*.092;
-  n=vec3(0.,1.,0.);
+  vec3 mirror=mix(horizon,vec3(.49,.632,.675),.32);
+  base=mix(vec3(.26,.515,.452),vec3(.069,.247,.305),smoothstep(.06,1.77,depth+.14*w));
+  base=mix(base,mirror,.071+.536*f);
+  base+=vec3(.041,.077,.061)*smoothstep(.53,.86,w*.55+r*.31+shimmer*.14);
+  vec3 normalW=normalize(vec3((w-.5)*.218,1.,shimmer*.078+(r-.4)*.095));
+  shine=pow(max(0.,dot(reflect(-normalize(v),normalW),sun)),162.)*.938;
+  shine+=pow(max(0.,dot(reflect(-normalize(v),normalW),sun)),12.)*.147;
+  float wave=depth+(w-.5)*.146+.041*shimmer+.041*sin(1.82*time+P.x*2.);
+  float edge=1.-smoothstep(.028,.111,wave);
+  float lace=(1.-smoothstep(.009,.032,abs(wave-.145)))*smoothstep(.23,.68,r);
+  float foam=max(edge*(.62+.37*r),lace);
+  base=mix(base,vec3(.882,.939,.851),foam);
+  n=normalW;
+ }
+ if(material!=2.){
+  float cover=fieldNoise(P.xz*.038+time*vec2(.015,.008));
+  sh*=1.-.258*smoothstep(.46,.77,cover);
  }
  vec3 ambient=mix(vec3(.23,.31,.53),vec3(.64,.711,.801),day)*(.865+n.y*.119);
  vec3 rgb=base*(ambient+light*(.09+max(0.,dot(n,sun))*.739)*sh);
@@ -65,10 +96,37 @@ void main(){
   rgb+=vec3(.92,.65,.35)*edge*(.11+.17*day)+base*vec3(.093,.056,.032)*day;
   if(material==9.)rgb+=vec3(.93,.89,.79)*pow(max(0.,dot(n,normalize(view+sun))),23.)*.51;
  }
- if(material==8.){
-  vec2 tile=floor(P.xz*20.);
-  float grain=fract(52.982*fract(dot(tile,vec2(.06711,.00584))+.00013*tile.x*tile.y));
-  rgb*=1.+(grain-.5)*.094*(1.-smoothstep(4.,14.,ds));
+ if(water)rgb+=vec3(1.,.911,.726)*shine*(1.-rain*.86)*(.31+day*.69);
+ if((material==8.||material==14.)&&ds<36.){
+  vec2 uv=P.xz+P.y*vec2(.312,.402);
+  if(material==14.&&abs(n.y)<.78)uv=vec2(abs(n.x)>abs(n.z)?P.z:P.x,P.y);
+  float l=fieldNoise(uv*2.06),m=fieldNoise(uv*7.03+l),grain=fieldNoise(uv*29.+.7*m);
+  float tufts=fieldNoise(uv*vec2(33.,11.)+l*2.6);
+  float w=smoothstep(.32,.65,m*.673+l*.327);
+  float blendDist=1.-smoothstep(9.,36.,ds);
+  vec3 field=mix(vec3(.68,.728,.69),vec3(1.145,1.08,.943),w);
+  if(material==14.)field=mix(vec3(.763,.711,.662),vec3(1.19,1.099,1.047),m);
+  rgb*=mix(vec3(1.),field*(.851+grain*.231+tufts*.113),blendDist*.821);
+  rgb+=vec3(.12,.11,.073)*smoothstep(.79,.88,tufts*.43+grain*.57)*blendDist;
+  rgb*=1.-rain*.24;
+  rgb+=horizon*.157*rain*smoothstep(.486,.93,l*m*1.54)*pow(1.-abs(dot(n,normalize(v))),2.);
+ }
+ if(material==10.||material==11.||material==3.){
+  float leaf=fieldNoise((P.xz+P.yy*.63)*7.93);
+  rgb*=.854+.266*leaf;
+  rgb+=base*vec3(1.12,.83,.46)*pow(max(0.,dot(-normalize(v),sun)),4.)*.34*day;
+  rgb+=vec3(.068,.072,.031)*smoothstep(.61,.81,leaf)*day;
+ }
+ if(material==12.&&ds<19.){
+  vec2 u=abs(n.y)>.71?P.xz*vec2(3.,56.):vec2(P.x+P.z,P.y)*vec2(34.,2.2);
+  float fibre=fieldNoise(u+fieldNoise(u*.18)*1.56);
+  rgb*=.78+.379*fibre+.088*fieldNoise(u*2.);
+ }
+ if(material==15.&&ds<27.){
+  vec2 uv=P.xz+P.y*vec2(.376,.734);
+  float grain=fieldNoise(uv*21.),crack=fieldNoise(uv*4.+grain*.57);
+  rgb*=.677+.37*crack+.254*grain;
+  rgb*=.82+.18*smoothstep(.012,.054,abs(crack-.387));
  }
  if(material==5.||material==6.){
   if(mod(gl_FragCoord.x+gl_FragCoord.y,5.)<1.1)discard;
@@ -78,7 +136,10 @@ void main(){
   vec4 l=fires[i];vec3 d=l.xyz-P;
   rgb+=(l.w>0.?vec3(1.,.47,.112):vec3(.069,.75,1.))*(base+.14)*abs(l.w)/(2.8+dot(d,d)*1.42);
  }
- float fog=smoothstep(.26,1.,ds/dist);
+ float fog=smoothstep(.239,1.,ds/dist);
+ fog+=smoothstep(5.,dist*.82,ds)*(.058+rain*.129);
+ if(material!=2.)rgb=mix(rgb,vec3(dot(rgb,vec3(.299,.587,.114))),.067);
+ rgb=rgb*(1.048-.147*rain)+vec3(.008,.014,.021);
  rgb=mix(rgb,horizon,min(1.,fog*(1.+.42*rain)));
  gl_FragColor=vec4(rgb,1.);
 }`;
@@ -106,9 +167,12 @@ void main(){
  col+=vec3(1.,.52,.17)*(.58*pow(s,14.)+1.1*pow(s,122.))*(1.-rain)*day;
  col+=mix(vec3(.8,.94,1.),vec3(1.,.94,.55),day)*smoothstep(.9968,.9972,s);
  vec2 q=p*1.36+time*.009;
- float c=noise(q)*.58+noise(q*2.5)*.28+noise(q*6.)*.14;
+ float c=noise(q)*.502+noise(q*2.5)*.259+noise(q*6.)*.161+noise(q*14.)*.078;
+ c+=rain*.23;
+ col+=vec3(.094,.065,.036)*pow(s,4.)*day;
  vec3 cloud=mix(vec3(.158,.19,.32),mix(vec3(.99,.99,1.),vec3(1.,.72,.54),dusk),day);
- col=mix(col,cloud,smoothstep(.56,.64,c)*.8*smoothstep(.045,.22,h));
+ cloud*=vec3(.868,.881,.933)+.213*smoothstep(.455,.663,c);
+ col=mix(col,cloud,smoothstep(.465,.662,c)*.841*smoothstep(.035,.28,h));
  col=mix(col,vec3(.32,.413,.53)*(.4+.6*day),rain*.66);
  gl_FragColor=vec4(col,1.);
 }`;
