@@ -2,9 +2,19 @@
 // Grupos locais e transitórios. O anfitrião decide a rota e envia apenas a pose.
 const Wildlife=(()=>{
  const {sin,cos,atan2,PI,max,min,hypot,floor,abs}=Math;
- function create(W,w,players,solid,ground){
+ function create(W,w,players,solid,ground,s={day:1}){
   const animals=[],active=new Set(),state=new WeakMap(),seed=w.seed+7351;
-  let scan=0;
+  let scan=0;s.hunted??={};
+  function hit(m,p,damage,say){
+   if(!animals.includes(m))return;
+   m.hp-=damage;const a=state.get(m);
+   a.pace=3.6;a.angle=atan2(p.x-m.x,m.z-p.z);a.turn=2;
+   if(m.hp>0)return say(p,W.names[m.kind]+' · '+m.hp+' PV','call-'+m.kind);
+   const yieldMeat=m.kind==='cow'?4:m.kind==='hen'||m.kind==='maca'?1:2;
+   animals.splice(animals.indexOf(m),1);s.hunted[m.id]=s.day+2;
+   W.give(p,'meat',yieldMeat);p.xp+=5;
+   say(p,'+'+yieldMeat+' carne fresca · Prepare na fogueira','harvest');
+  }
   function populate(){
    const wanted=new Set(),party=players(),near=(x,z,r)=>party.some(p=>hypot(p.x-x,p.z-z)<r);
    function group(id,x,z,species,count){
@@ -12,12 +22,14 @@ const Wildlife=(()=>{
     wanted.add(id);
     if(active.has(id))return;
     for(let n=0;n<count&&animals.length<14;n++){
+     const tag=id+'/'+n;if(s.hunted[tag]>s.day)continue;
      const rnd=v=>W.hash(floor(x*4)+n,floor(z*4)+v,seed);
      for(let i=0;i<6;i++){
       const a=(n*.382+i*.271)*PI*2+3*rnd(7),d=.64+n*1.22+i*.33;
       const X=x+sin(a)*d,Z=z+cos(a)*d,y=ground(X,Z);
       if(w.wet(X,Z)||y<.23||w.local(X,Z)||solid(X,Z,{y})||animals.some(m=>hypot(X-m.x,Z-m.z)<1.06))continue;
-      const m={kind:species,x:X,z:Z,y,yaw:rnd(2)*6.28,phase:rnd(1)*6.28,step:0,run:0,graze:0,size:.86+.21*rnd(4)};
+      const small=['hen','maca','turtle'].includes(species);
+      const m={id:tag,k:'animal',hp:small?16:species==='cow'?65:38,h:small?.72:1.68,kind:species,x:X,z:Z,y,yaw:rnd(2)*6.28,phase:rnd(1)*6.28,step:0,run:0,graze:0,size:.86+.21*rnd(4)};
       state.set(m,{id,x,z,turn:0,angle:m.yaw,pace:0,time:rnd(9)*4,next:0,rnd});animals.push(m);
       break;
      }
@@ -30,8 +42,15 @@ const Wildlife=(()=>{
     if(hypot(x,z)<20||!near(x,z,38)||w.land.precinct(x,z,11)||W.hash(i,j,seed+2)>.61)continue;
     const b=w.biome(x,z),q=W.hash(i,j,seed+7);
     if(b===3&&q>.29)continue;
-    const k=[q<.48?'cow':q<.79?'hen':'sheep',q<.83?'deer':'hen',q<.88?'sheep':'deer','sheep',q<.63?'hen':'deer'][b];
+    const area=w.regions.zone(x,z);
+    if(area?.k)continue;
+    const k=area?.k===0?(q>.5?'maca':'turtle'):[q<.48?'cow':q<.79?'hen':'sheep',q<.83?'deer':'hen',q<.88?'sheep':'deer','sheep',q<.63?'hen':'deer'][b];
     group(W.key(i,j),x,z,k,k==='hen'?3:1+(q>.25));
+   }
+   for(const p of party){
+    const q=w.regions.zone(p.x,p.z);
+    if(q?.k!==0)continue;
+    for(const [n,[u,v,r]] of q.islands.entries())group(q.id+'t'+n,q.x+u,q.z+v,n%2?'turtle':'maca',2);
    }
    active.clear();
    for(let i=animals.length-1;i>=0;i--){
@@ -58,6 +77,7 @@ const Wildlife=(()=>{
     }
     const d=a.angle-m.yaw;
     m.yaw+=atan2(sin(d),cos(d))*min(1,dt*(alarm?10:4.4));
+    if(m.kind==='turtle')a.pace=min(.5,a.pace);
     const X=m.x-sin(m.yaw)*dt*a.pace,Z=m.z+cos(m.yaw)*dt*a.pace;
     if(a.pace>0){
      const y=ground(X,Z);
@@ -69,7 +89,7 @@ const Wildlife=(()=>{
     m.graze+=((a.pace?0:.81+.19*cos(a.time*(bird?12:3)))-m.graze)*min(1,dt*5);
    }
   }
-  return {animals,tick};
+  return {animals,tick,hit};
  }
  const dark=0x392937,cream=0xffecce,black=0x291f28,ochre=0xd3823e,rose=0xe29681;
  const sides=[-1,1];
@@ -78,6 +98,29 @@ const Wildlife=(()=>{
   const bird=k==='hen',sheep=k==='sheep',cow=k==='cow',stag=k==='deer';
   const walk=sin(step)*run,bob=run*abs(cos(step))*.067;
   g.place(m.x,m.y,m.z,m.yaw,size*(sheep?.76:1));
+  if(k==='turtle'){
+   g.ball(0,.234,0,.391,.252,.515,0x33756a);
+   g.ball(0,.182,.527,.158,.127,.191,0x8baf61);
+   for(const j of sides){
+    g.gem(j*.123,.213,.602,.028,.026,.032,black);
+    for(const i of sides)g.gem(.341*j,.103,.291*i+.087*walk*j,.164,.074,.182,0x709449);
+    for(let i=-1;i<=1;i++)g.gem(.127*j,.412-.053*i*i,.223*i,.131,.091,.158,i?0x557739:0x82a14b);
+   }
+   return;
+  }
+  if(k==='maca'){
+   g.joint([0,.349+run*(.64+.2*sin(T*3)),0],0,.46*run,0,()=>{
+    g.ball(0,0,0,.173,.266,.201,0xe84829);g.ball(0,.218,.121,.16,.162,.18,0xf14223);
+    g.gem(0,.193,.286,.093,.124,.103,black);g.gem(0,-.19,-.217,.132,.286,.12,0x227bc3);
+    for(const j of sides){
+     g.gem(.122*j,.25,.205,.041,.047,.042,cream);g.gem(.154*j,.25,.219,.023,.025,.027,black);
+     g.joint([.13*j,.067,0],0,0,j*(.22+run*(1.32+sin(T*17)*.87)),()=>{
+      g.gem(0,-.127,0,.083,.198,.142,0xfab72e);
+      for(let i=0;i<4;i++)g.gem(.044*j,-.214-i*.021,.074-.06*i,.042,.156,.072,0x1d8fc9);
+     });
+    }
+   });return;
+  }
   if(bird){
    for(const j of sides){
     const z=-j*walk*.123,y=.039+max(0,j*sin(step+1.57))*.115*run;

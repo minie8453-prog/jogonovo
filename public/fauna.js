@@ -3,8 +3,14 @@
 const Fauna=(()=>{
  const {sin,cos,PI,abs,min,max,atan2}=Math;
  const A=typeof Arcana==='undefined'?require('./arcana'):Arcana;
+ const legend=typeof Legends==='undefined'?require('./legends'):Legends;
  const sides=[-1,1],ink=0x232336,bronze=0xc77b3e,steel=0x546174,mist=0xbccbd9,glint=0xffd897,scarlet=0x9c2e25;
  function body(g,m,p,t){
+  if(m.type===15)return legend.ray(g,m,p);
+  if(m.type===11)return legend.crab(g,m,p);
+  if(m.type===12||m.type===13)return legend.wolf(g,m,p);
+  const giant=m.type===14;
+  if(giant)m={...m,type:8,wind:['slam','throw'].includes(m.mode)?1.1*max(.001,1-m.u):0,throwing:m.mode==='throw',recover:m.mode==='watch'?.46*(1-m.u):0};
   const a=m.clock||0,b=A.beasts[m.type],stride=m.stride??8*a,walking=m.walk??1,beat=sin(stride)*walking;
   const flinch=sin(PI*min(1,(m.flash||0)/.19)),breath=.038*sin(3*a+(m.phase||0))-.052*flinch;
   const smooth=x=>x*x*(3-2*x);
@@ -12,7 +18,7 @@ const Fauna=(()=>{
   const swing=m.recover?smooth(min(1,after*3.2)):0;
   const lift=smooth(m.recover?max(0,1-after*2.8):wind);
   const c=h=>m.flash>0?0xffd19a:m.frost?0x83cddf:h;
-  g.place(m.x,m.y,m.z,m.yaw??atan2(m.x-p.x,p.z-m.z));
+  g.place(m.x,m.y,m.z,m.yaw??atan2(m.x-p.x,p.z-m.z),giant?1.34:1);
   if(m.type===6){
    const step=beat*(m.wind||m.recover?.08:.33);
    for(const j of sides){
@@ -104,7 +110,7 @@ const Fauna=(()=>{
     }
    });
   }else if(m.type===8){
-   const lava=wind>.6?0xffeb69:0xff772d;
+   const lava=giant?0xad72ff:wind>.6?0xffeb69:0xff772d;
    for(const j of sides){
     g.gem(.49*j,.61,.105*j*beat,.413,.596,.46,c(0x4e4a48),15);
     g.gem(.5*j,.294+.223*walking*max(0,j*cos(stride)),.139+.307*j*beat,.45,.345,.514,c(0x393946),15);
@@ -117,6 +123,7 @@ const Fauna=(()=>{
      const a=PI*i/3;
      g.log([.184*sin(a),.637+.281*cos(a),.716],[.366*sin(a+.22),.645+.396*cos(a+.22),.651],.044,.01,lava,4,2);
     }
+    if(giant)for(let i=-3;i<=3;i++)g.log([.138*i,1.725,0],[.277*i,2.361-.093*abs(i),-.17],.138,.006,0x9577e4,5,9);
     g.gem(0,1.492,.145,.568,.55,.538,c(0x413942),15,7);
     for(const j of sides){
      g.box(j*.199,1.548,.644,.232,.069,.104,lava,2,.185*j);
@@ -126,6 +133,7 @@ const Fauna=(()=>{
       g.log([.296*j,.585+i*.146,.599],[.741*j,.724+i*.176,.425],.032,.008,lava,4,2);
      }
      g.joint([j*.987,1.04,.026],0,-.44-2.21*lift+.27*swing*(1-after)+.26*beat*j,0,()=>{
+      if(m.throwing&&j===1)g.gem(.27,-1.97,.195,.46,.45,.49,0x66595b,15,8);
       g.gem(j*.17,-.49,0,.39,.609,.441,c(0x4d4245),15);
       g.log([j*.18,-.83,0],[j*.18,-.95,0],.308,.317,lava,7,2);
       g.gem(j*.29,-1.379,.181,.498,.657,.53,c(0x383745),15);
@@ -154,13 +162,14 @@ const Fauna=(()=>{
     if(lift)g.gem(0,1.469,.745,lift*.34,lift*.421,lift*.34,0xec66ee,2);
    });
   }else{
+   const biting=m.pin!=null,gnaw=biting?.5+.5*sin(a*14):0;
    const snap=swing*(1-after),h=.664+breath+.142*abs(beat)-lift*.18+.207*snap;
    g.ball(0,h,0,.338,.358,.748,c(0x98482e));
    g.ball(0,h+.063,.297,.384,.409,.45,c(0xae6232));
-   g.joint([0,h+.221,.531+snap*.225],0,.12*beat-.21*lift+.26*snap,0,()=>{
+   g.joint([0,h+.221-gnaw*.218,.531+snap*.225+gnaw*.126],0,.43*gnaw+.12*beat-.21*lift+.26*snap,0,()=>{
     g.ball(0,0,.089,.324,.329,.342,c(0x65302a));
     g.gem(0,-.061,.367,.193,.108,.262,ink);
-    g.gem(0,-.153-.104*lift,.363,.163,.073,.199,c(0x522931));
+    g.gem(0,-.153-.104*lift-.183*gnaw,.363,.163,.073,.199,c(0x522931));
     for(const j of sides){
      g.log([.204*j,.138,.046],[.323*j,.546,-.025],.139,0,c(ink),5);
      g.tri([.15*j,.242,.167],[.318*j,.517,.006],[.332*j,.194,.079],0xe78855);

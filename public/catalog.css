@@ -201,3 +201,30 @@ body:has(#sheet:not([hidden])) #toast{bottom:2vh}
 
 @media(min-width:871px){.runeGrid{grid-template-columns:repeat(3,minmax(0,1fr))}.runeBook .runeCard{padding:12px 3px;gap:4px}.runeCard .sigil{height:36px;margin-bottom:2px}}
 @media(max-width:1210px){#quick{gap:4px}#quick .slot{width:min(4.85vw,56px)}#hud[data-mode=build] .slot{width:4.26vw}}
+
+.journey{background:linear-gradient(132deg,#213f40,#152d34 66%);border:1px solid #92c3aa4f;border-radius:12px;padding:18px;margin:8px auto 19px}
+.journey h3{font:600 25px Georgia,serif;margin:9px auto;color:#fff2d0}
+.journey p{font-size:14px;line-height:1.45}
+.destination{display:flex;align-items:center;justify-content:space-between;gap:12px;border-top:1px solid #bbdebb33;padding:13px 0}
+.destination:last-child{padding-bottom:0}
+.destination b{color:#ffd998}
+.destination small{display:block;line-height:1.45;margin-top:4px}
+.destination button{width:auto;min-width:80px;justify-content:center;align-self:center}
+#panel details{padding:11px 3px;border-bottom:1px solid #63888770}
+#panel summary{cursor:pointer;color:#ffe2ab}
+.tuning{display:grid;grid-template-columns:1fr 1fr;gap:4px 18px;margin:14px 0}
+.tuning label{margin:0;min-width:0;font-size:13px}
+.tuning span{display:block;width:100%}
+.tuning output{float:right;color:#ffd589;font-variant-numeric:tabular-nums}
+.switches{display:flex;flex-wrap:wrap;gap:16px;justify-content:space-between;margin-top:12px}
+.switches label{display:flex;align-items:center;gap:8px}
+.switches input{width:17px}
+#voiceStatus:not(:empty){position:fixed;top:148px;left:24px;padding:6px 10px;background:#102c30dc;color:#a1f4d4;font-size:12px;border-radius:6px}
+#boss:not(:empty){position:fixed;top:100px;left:50%;transform:translateX(-50%);width:min(38vw,460px);background:linear-gradient(100deg,#160f11b0,#2c1e21ed,#160f11b0);padding:11px 17px;text-align:center;border-block:1px solid #b88f617e;color:#ffe7bf;font:600 18px Georgia,serif}
+#boss i,#boss i span{height:8px;display:block;background:#211110}
+#boss i{margin:8px auto 0;border:1px solid #aa8669}
+#boss i span{transition:width .2s;background:linear-gradient(90deg,#aa342c,#ed8656)}
+#boss small{font:12px system-ui;color:#ffd8ac}
+@media(max-width:870px){#boss:not(:empty){width:33vw;top:90px;font-size:14px}#boss .row{flex-wrap:wrap;gap:3px}#voiceStatus:not(:empty){left:10px;font-size:10px;max-width:22vw}}
+@media(max-width:530px){.tuning{grid-template-columns:1fr}}
+

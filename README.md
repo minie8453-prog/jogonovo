@@ -4,11 +4,50 @@ Aventura de sobrevivência em primeira e terceira pessoa. Alfa para PC, teclado 
 
 [Jogar no Render](https://avesso-3d.onrender.com) · [Visão de produto e superprompt](SUPERPROMPT.md)
 
-## Alfa 0.6.0 • Luz entre os ipês
+## Alfa 0.7.0 • O manto das três luas
+
+Abra **M** para marcar um destino. A bússola mostra sua orientação, e o objetivo mostra a distância e a direção até o local escolhido. Regiões novas evitam vilas, construções e escavações de partidas anteriores. O atlas recalcula o destino mais próximo se uma região for deslocada.
+
+| Região | Centro em um mundo novo de semente 1154 | Desafio |
+|---|---|---|
+| Arquipélago das Conchas | X 158, Z 121 | Nade entre oito ilhas. Desvie da descarga da raia de âmbar, recolha coral com E e consiga pérolas dos caranguejos. Há araras e tartarugas nas praias. |
+| Bosque das Alturas | X −129, Z −107 | Umbra se esquiva, salta e prende o passo com raízes. Afaste-se do círculo marcado no solo para conquistar o selo. |
+| Pinhal de Neval | X −127, Z 151 | Espere o fim do salto, fuja do leque de sete estilhaços e recolha o coração de gelo. |
+| Gruta de Ônix | X 76, Z −133 | Entre pelo sul em X 76, Z −111. Siga o corredor iluminado até a câmara do Vigia. Salte a onda e desvie das três pedras. |
+
+Cada vitória rende um troféu e 180 XP a cada aliado próximo. Os guardiões voltam no dia seguinte. Para completar a expedição, fabrique o **Manto das três luas** em **C → Viagem** com uma pérola e os três troféus. Na mochila, ele reduz o dano de queda pela metade e acelera a recuperação de fôlego. Se gastar o coração na espada primeiro, volte ao pinhal no dia seguinte.
+
+### Equipamento e estações
+
+Use **B → Oficina** para construir a bancada, a forja e a mesa de feitiços. Depois da bancada, erga a forja com 7 pedras, 4 madeiras e 2 argilas. Ao lado dela, **E** abre a fundição. Cada barra usa 2 unidades do metal bruto e 1 madeira. A mesa usa 4 madeiras, 2 vidros de lua e 1 barra de cobre. Em **G**, as magias de nível I usam bancada ou mesa. Os níveis II e III exigem a mesa próxima para gravação. Lia e as criaturas também ensinam runas. **P → Guia de campo** contém o caderno de receitas.
+
+| Item | Materiais | Uso |
+|---|---|---|
+| Lona | 5 fibras | Também pode aparecer na barraca do mascate. |
+| Asa de brisa | 2 lonas, 3 madeiras, 1 barra de cobre | Segure Espaço na descida e use WASD para planar. Consome fôlego. |
+| Arpéu | 2 barras de ferro, 6 fibras, 1 madeira | Mire de 2,2 a 24 m e pressione H para prender ou soltar. Custa 18 de fôlego e recarrega em 2 s. |
+| Arco de junco | 4 madeiras, 1 barra de cobre, 5 fibras | 14 a 41 de dano, carga de 0,48 s. |
+| Arco da maré | 1 lona, 2 barras de ferro, 2 pérolas | 25 a 84 de dano, carga de 1,12 s, alcance de 60 m. |
+| Sabre de coral | 1 barra de ferro, 3 corais, 2 madeiras | 43 de dano e recuperação de 0,32 s. |
+| Espada da geada | 3 barras de ferro, 1 coração de gelo, 2 vidros de lua | 72 de dano e lentidão de 2 s. |
+| Assado | 1 carne fresca, 1 madeira | Na fogueira. Recupera 58 de fome e 20 de vida. |
+| Tônico | 3 frutas, 1 coral | Na fogueira ou com o mascate. Recupera 42 de vida. |
+
+Troque a variante em **I → Equipamento**. As espadas usam o espaço 4 e os arcos usam o 9. Use o planador ou o arpéu em escarpas íngremes. Grandes quedas causam dano. O golem lança pedras a distância, o morcego pode soltar você de mais de 7 m, e o chacal pode derrubar e morder. Dê seis cliques separados para se soltar com um soco ou peça que seu aliado acerte o chacal.
+
+**B → Telhados** inclui duas águas, meio telhado, canto externo, canto em L, lateral com empena e terraço. Gire com R. Combine duas metades em sentidos opostos e use o canto em L na junção interior das alas.
+
+**P → Opções** ajusta horizonte, objetos, copas, grama, sombras, feixes e volume da chuva. O horizonte vai até 160 m em WebGL. O modo de compatibilidade limita horizonte, objetos e copas a 76, 44 e 18 m. A renderização se expande gradualmente ao caminhar ou girar a câmera.
+
+### Voz opcional em dupla
+
+Pressione **T** com a outra pessoa conectada e clique em **Ativar voz por proximidade**. Cada pessoa autoriza seu próprio microfone. O som diminui depois de 3 m, e a transmissão silencia aos 26 m ou ao ocultar a aba. **T** novamente encerra a captura. A voz funciona por WebRTC direto, inclusive nas invasões, o que pode revelar o IP entre os participantes. A sinalização exige dois aceites. A voz requer HTTPS ou localhost. Sem retransmissão TURN, algumas redes podem bloquear o áudio enquanto a partida continua.
+
+## Luz entre os ipês
 
 Um dia no vale dura 12 minutos. O céu muda entre manhã dourada, tarde azul, poente rosado e luar. Nuvens em movimento, névoa, poeira e frestas nas copas acompanham a posição da luz. Para ver os feixes no WebGL, use **Equilibrado** ou **Alto**. Experimente a Mata dos Ipês em **X 218, Z 8** na semente **1154**, olhando a nordeste por volta das **7h30**.
 
-- Vacas, galinhas, cervos e ovelhas andam, se alimentam e se afastam quando você se aproxima. São animais de ambientação. Os grupos se formam pela semente e pelo bioma, e as posições temporárias ficam sob controle do anfitrião. Ao reabrir um mundo eles voltam a se formar.
+- Vacas, galinhas, cervos e ovelhas andam, se alimentam e se afastam quando você se aproxima. A caça rende carne. Os animais abatidos reaparecem após dois dias de jogo. Os grupos se formam pela semente e pelo bioma, e as posições temporárias ficam sob controle do anfitrião. Ao reabrir um mundo eles voltam a se formar.
 - A mata tem samambaias, flores, moitas e grama alta. A serra tem rochas com fissuras, o brejo tem turfa e as dunas têm areia ondulada e suculentas. A grama e as plantas detalhadas se concentram ao redor do jogador.
 - O movimento dos monstros acompanha a distância percorrida. O espadachim balança a capa, o morcego flexiona as asas, o golem transfere o peso entre as pernas e o chacal prepara o bote. A bruxa ergue um círculo de cristais durante o lançamento.
 - **C → Armas** contém o Arco do vale e flechas em lotes de oito. Use **9** para equipar, mantenha o clique esquerdo para puxar e solte para disparar. A carga máxima leva 0,8 s. O dano varia de 18 a 54. A trajetória tem queda e a flecha para em obstáculos.
@@ -19,7 +58,7 @@ Um dia no vale dura 12 minutos. O céu muda entre manhã dourada, tarde azul, po
 A semente **1154** tem a vila de Boa Aurora em **X −50, Z −50** e um lago em **X 88, Z −9**. O atlas em **M** localiza a vila mais próxima em qualquer semente. As casas compõem o cenário exterior. Os dois moradores trabalham na praça. Mire neles e use **E**.
 
 - Ivo, o ferreiro, transforma a espada solar de 36 de dano na espada de diamante de 56 de dano por 1 diamante, 3 ferros e 1 vidro de lua. Os diamantes se formam entre 6 e 11 metros de profundidade. A Serra Azul é a região mais promissora.
-- Lia, a escriba, ensina uma runa à escolha em troca de 3 vidros de lua. Também é possível obter runas ao vencer criaturas ou gravá-las na bancada pelo grimório.
+- Lia, a escriba, ensina uma runa à escolha em troca de 3 vidros de lua. Também é possível obter runas ao vencer criaturas ou gravá-las pelo grimório usando a estação indicada.
 - **G** ou **Inventário → Grimório** abre a coleção. Equipe até quatro runas. Retirar uma runa libera o espaço e preserva o aprendizado. **8** equipa o cajado já fabricado. **Z** percorre os feitiços equipados e o Pulso básico.
 - Segure o clique esquerdo até a carga completar. Soltar antes cancela o disparo. Após um lançamento com carga, solte e pressione novamente. Essas magias compartilham uma pausa de 1 segundo e têm recargas individuais. Para repetir a Centelha, mantenha o clique pressionado. O número sobre cada runa mostra o tempo restante. A recarga persiste ao salvar.
 
@@ -47,7 +86,7 @@ O terreno recebe sombras de nuvens, vegetação agrupada, cores mais terrosas, m
 
 ### Oficina e abrigo
 
-Abra **Inventário** (I) para conferir a mochila, equipar ferramentas, comer ou consultar receitas que usam um material. Abra **Fabricação** (C) para navegar entre **Início**, **Ferramentas**, **Armas**, **Construções** e **Comida**. Os cadeados indicam o que depende de uma bancada montada no mundo. A fogueira precisa estar perto para cozinhar.
+Abra **Inventário** (I) para conferir a mochila, equipar ferramentas, comer ou consultar receitas que usam um material. Abra **Fabricação** (C) para navegar entre **Início**, **Ferramentas**, **Armas**, **Forja**, **Viagem**, **Construções** e **Comida**. Os cadeados indicam o que depende de uma bancada montada no mundo. A fogueira precisa estar perto para cozinhar.
 
 **B** abre diretamente Construções. Clique em uma peça disponível para entrar no modo de posicionamento. A roda do mouse e as teclas de 1 a 0 trocam a peça. Use **J** para a janela durante a construção e o botão direito para cancelar.
 
@@ -101,7 +140,7 @@ Cada fundação mede três metros. Mire no chão para encaixar. Apoie o primeiro
 
 **Fendas** — o anfitrião opta por invasões enquanto joga. Em outro mundo, alguém com um Tear escolhe invadir. Uma fenda disponível é sorteada. O brilho azul discreto é a pista da chegada. O invasor pode lutar, coletar ou saquear até três unidades de madeira de baús. O que pode levar para casa é a madeira saqueada, e precisa voltar pelo arco em até quatro minutos. Em caso de derrota, queda ou tempo esgotado, o anfitrião recupera a reserva. A entrada seguinte por fenda tem intervalo mínimo de 30 segundos. Códigos privados são de confiança e dão acesso de cooperador.
 
-O navegador do anfitrião executa a simulação, valida as ações e mantém o save. O serviço Node entrega os arquivos, aproxima os dois navegadores e retransmite mensagens em memória. Amigos tentam estabelecer um canal WebRTC com STUN do Google, com transporte HTTP alternativo. Uma ligação direta pode expor o IP do participante ao amigo. Invasões usam só o intermediário. O serviço não grava partidas em disco. A sala termina se o anfitrião sair. Mantenha a aba ativa. O serviço gratuito pode adormecer na inatividade e está sujeito a limites de uso e tráfego.
+O navegador do anfitrião executa a simulação, valida as ações e mantém o save. O serviço Node entrega os arquivos, aproxima os dois navegadores e retransmite mensagens em memória. Amigos tentam estabelecer um canal WebRTC com STUN do Google, com transporte HTTP alternativo. Uma ligação direta pode expor o IP do participante ao amigo. Em invasões, os dados do jogo passam pelo intermediário. A voz permanece opcional e direta. O serviço não grava partidas em disco. A sala termina se o anfitrião sair. Mantenha a aba ativa. O serviço gratuito pode adormecer na inatividade e está sujeito a limites de uso e tráfego.
 
 ## Saves, desempenho e limites da alfa
 
@@ -113,6 +152,8 @@ O navegador do anfitrião executa a simulação, valida as ações e mantém o s
 
 ## Organização
 
+- `public/voyage.js`, `public/outlands.js`, `public/legends.js` e `public/expedition.js` definem regiões, itens, modelos dos guardiões e navegação.
+- `public/voice.js` gerencia a voz e o alcance.
 - `public/frontier.js` distribui lagos, cadeias de montanhas e vilas.
 - `public/arcana.js`, `public/grimoire.js` e `public/atlasart.js` e `public/fauna.js` cuidam das criaturas, feitiços, aldeões e seus modelos.
 - `public/world.js` define a semente, relevo, nós coletáveis e catálogo de itens.

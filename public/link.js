@@ -10,6 +10,8 @@ function Link(api){
   const data=await res.json();if(!res.ok)throw Error(data.error||'Não foi possível conectar.');return data;
  }
  function mail(payload){return post('send',{payload}).catch(()=>{})}
+ const Voice=typeof module!=='undefined'?require('./voice'):ProximityVoice;
+ L.voice=Voice(()=>L.host,mail,api.note);
  function send(payload){
   if(closed)return;
   if(L.direct&&channel?.readyState==='open'){
@@ -18,6 +20,7 @@ function Link(api){
   pending++;mail(payload).finally(()=>pending--);
  }
  function unplug(){
+  L.voice.stop(false);
   if(channel){channel.onclose=null;channel.close()}channel=null;pc?.close();pc=null;L.direct=false;
  }
  function hook(ch){
@@ -74,6 +77,7 @@ function Link(api){
  }
  function incoming(m){
   if(closed||!m||typeof m!=='object')return;
+  if(m.voice){L.voice.receive(m.voice);return}
   if(m.signal){if(!L.raid)rtc(m.signal);return}
   let g=api.game();
   if(m.end&&!L.host){
@@ -84,7 +88,7 @@ function Link(api){
    if(/[<>&]|__proto__/.test(JSON.stringify(m)))return;
    if(!m.p||!m.owner||!m.p.bag||!Array.isArray(m.p.seen)||!Array.isArray(m.p.home)||!World.tools.includes(m.p.tool))return;
    if(![m.p.x,m.p.y,m.p.z,m.owner.x,m.owner.y,m.owner.z,m.time,m.day,m.seed,m.p.xp,m.p.food,m.p.hp,m.p.energy].every(x=>Number.isFinite(x)&&Math.abs(x)<1e10))return;
-   if(m.map&&(!m.map.base||!m.map.cut||!World.validSoil(m.map.soil)||!World.validAreas(m.map.protectedAreas)||!Object.values(m.map.base).every(n=>n&&World.build.includes(n.k)&&Number.isFinite(n.x)&&Number.isFinite(n.z)&&Number.isFinite(n.y))))return;
+   if(m.map&&(!m.map.base||!m.map.cut||!World.validSoil(m.map.soil)||!World.validAreas(m.map.avoid)||!World.validAreas(m.map.protectedAreas)||!Object.values(m.map.base).every(n=>n&&World.build.includes(n.k)&&Number.isFinite(n.x)&&Number.isFinite(n.z)&&Number.isFinite(n.y))))return;
   }
   if(!Number.isSafeInteger(m.turn)||m.turn<=remoteTurn)return;
   remoteTurn=m.turn;
@@ -106,10 +110,10 @@ function Link(api){
     g.s.base=m.map.base;g.s.cut=m.map.cut;g.s.soil=m.map.soil||{};g.s.sharedBench=!!m.map.bench;
     g.w?.apply(g.s.soil,g.s.base);
    }
-   Object.assign(g.s,{time:m.time,rain:m.rain,day:m.day});
+   Object.assign(g.s,{victories:m.victories||{},discovered:m.discovered||{},time:m.time,rain:m.rain,day:m.day});
    let view=[g.p.yaw,g.p.pitch];
    Object.assign(g.p,m.p);[g.p.yaw,g.p.pitch]=view;
-   g.other=m.owner;g.mobs=m.mobs;g.animals=m.animals||[];g.shots=m.shots||[];g.bursts=m.bursts||[];L.end=m.left?Date.now()+m.left:0;
+   g.other=m.owner;g.mobs=m.mobs;g.animals=m.animals||[];if(g.sim?.animals)g.sim.animals.splice(0,g.sim.animals.length,...g.animals);g.shots=m.shots||[];g.bursts=m.bursts||[];L.end=m.left?Date.now()+m.left:0;
    for(let [msg,fx] of m.notes||[])api.note(String(msg).slice(0,120),fx);
   }
  }
@@ -128,6 +132,7 @@ function Link(api){
   }catch(e){if(!closed)api.finish(0,'Conexão encerrada. Seu mundo local foi preservado.')}
  }
  function step(input){
+  if(L.voice.on){const g=api.game();L.voice.update(g?.p,g?.other,api.volume?.()??1)}
   if(!L.connected||closed||performance.now()<next||pending>2)return;
   next=performance.now()+(L.direct?60:125);
   const g=api.game();
@@ -139,8 +144,8 @@ function Link(api){
    mail({end:true,ok,loot:p.loot||0,reward});depart(ok);return;
   }
   const {time,rain,day,seed,title,base,cut}=g.s;
-  const owner={pull:g.p.pull,released:g.p.released,charge:g.p.charge,spell:g.p.spell,casts:g.p.casts,tempered:g.p.tempered,x:g.p.x,y:g.p.y,z:g.p.z,yaw:g.p.yaw,moving:g.p.moving,walk:g.p.walk,cd:g.p.cd,tool:g.p.tool,color:g.p.color,name:g.p.name,hp:g.p.hp};
-  let map={protectedAreas:g.s.protectedAreas||[],base:{},cut:{},soil:{},bench:!!g.sim.by(p,'bench',Infinity)};
+  const owner={gliding:g.p.gliding,hook:g.p.hook,punch:g.p.punch,pinned:g.p.pinned,bowStyle:g.p.bowStyle,swordStyle:g.p.swordStyle,pull:g.p.pull,released:g.p.released,charge:g.p.charge,spell:g.p.spell,casts:g.p.casts,tempered:g.p.tempered,x:g.p.x,y:g.p.y,z:g.p.z,yaw:g.p.yaw,moving:g.p.moving,walk:g.p.walk,cd:g.p.cd,tool:g.p.tool,color:g.p.color,name:g.p.name,hp:g.p.hp};
+  let map={avoid:g.s.avoid||[],protectedAreas:g.s.protectedAreas||[],base:{},cut:{},soil:{},bench:!!g.sim.by(p,'bench',Infinity)};
   for(const [id,pair] of Object.entries(g.s.soil||{})){
    const [x,z]=id.split(',').map(Number);
    if(Math.hypot(x-p.x,z-p.z)<57)map.soil[id]=pair;
@@ -153,12 +158,12 @@ function Link(api){
   let signature=JSON.stringify(map),changed=signature!==seen||turn%27===0;
   if(signature.length>39000){api.finish(0,'Região muito grande para o modo online.');return}
   if(changed)seen=signature;
-  send({turn:++turn,time,rain,day,seed,title,owner,p,mobs:g.sim.mobs,animals:g.sim.animals,shots:g.sim.magic.shots,bursts:g.sim.magic.bursts,notes:notes.splice(0,6),left:L.end?L.end-Date.now():0,map:changed?map:null});
+  send({turn:++turn,victories:g.s.victories,discovered:g.s.discovered,time,rain,day,seed,title,owner,p,mobs:g.sim.mobs,animals:g.sim.animals,shots:g.sim.magic.shots,bursts:g.sim.magic.bursts,notes:notes.splice(0,6),left:L.end?L.end-Date.now():0,map:changed?map:null});
  }
  function close(){
   if(closed)return;
   closed=true;if(L.host)depart();else unplug();
-  if(token)post('leave').catch(()=>{});
+  L.voice.destroy();if(token)post('leave').catch(()=>{});
  }
  async function open(host,params){
   L.host=host;L.public=!!params.public;L.raid=!!params.raid;

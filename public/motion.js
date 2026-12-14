@@ -89,7 +89,7 @@ const Motion=(()=>{
    state.reverse=state.clock-state.lastSword<1.36&&!state.reverse;
    state.lastSword=state.clock;
   }
-  const track=tool==='sword'&&state.reverse?'reverse':tool==='fruit'||tool==='jam'||tool==='stew'?'food':tool;
+  const track=tool==='sword'&&state.reverse?'reverse':['roast','tonic','fruit','jam','stew'].includes(tool)?'food':tool;
   if(!Object.hasOwn(tracks,track))return false;
   state.cycle={tool,track,contact,fx,phase:0,done:false,whiff:false};
   return true;
@@ -104,7 +104,7 @@ const Motion=(()=>{
   const a=s.cycle;
   if(a){
    const spec=tracks[a.track];
-   a.phase+=dt/spec.length;
+   a.phase+=dt/spec.length*(a.tool==='sword'&&p.swordStyle==='saber'?1.32:1);
    if(!a.whiff&&a.phase>=spec.hit-.17){a.whiff=true;a.fx?.(a.tool)}
    if(!a.done&&a.phase>=spec.hit){
     a.done=true;
@@ -142,7 +142,7 @@ const Motion=(()=>{
   let wrist=track==='food'?[.186,.046+.622*lift,-.12-.242*lift]:
    [.338+.33*(x-.59)*push,.078+.68*(y+.59)*push+.13*lift,-.212-(.431*push+.22*turn)*lift-.204*wave*(1-lift)];
   if(k==='bow')wrist=[.31,.221,-.424-.142*pull];
-  return {track,k,u,pull,loaded:(p.bag?.arrow>0||pull>0)&&!a,charge,spell:p.spell,tempered:p.tempered,step:wave*(1+.11*run),swing,time:t,stride,air:m?.air||0,swim:m?.swimming||0,turn,lift,
+  return {swordStyle:p.swordStyle,bowStyle:p.bowStyle,track,k,u,pull,loaded:(p.bag?.arrow>0||pull>0)&&!a,charge,spell:p.spell,tempered:p.tempered,step:wave*(1+.11*run),swing,time:t,stride,air:m?.air||0,swim:m?.swimming||0,turn,lift,
    wrist:a||k!=='hand'?wrist:null,angles:[yaw*.85,pitch-.135+run*.17,roll*.8],
    xyz:[x+.028*wave-(m?.sway||0),y+.012*sin(t*2.6)+stride*.02*sin(walk*2)-holster*.69-(m?.air||0)*.09-.078*run+(m?.nod||0),z-.031*wave],
    rot:[yaw+.041*wave,pitch-.11*run+sin(t*1.9)*.014-holster*.48,roll+.044*wave]

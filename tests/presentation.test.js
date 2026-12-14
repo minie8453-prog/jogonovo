@@ -151,3 +151,19 @@ test('Opções mantém o nível gráfico, o livro detalha recarga e a barra most
  run("back();game.p.tool='staff';game.p.spell='storm';game.p.slots=['storm'];game.p.cool.storm=23.5;hud(game)");
  assert.match(el('spellHUD').innerHTML,/Recarga 23,5 s/);
 });
+
+test('Atlas marca destino, HUD acompanha e menus apresentam coberturas, equipamentos e níveis de magia',()=>{
+ const {run,el}=browser();
+ run("atlas()");assert.match(el('panel').innerHTML,/Bosque das Alturas/);
+ run("action('track:grove');hud(game)");assert.match(el('objective').innerHTML,/Umbra/);
+ run("book(true);action('filter:Telhados')");assert.match(el('panel').innerHTML,/Canto em L/);
+ run("action('category:Forja')");assert.match(el('panel').innerHTML,/Barra de ferro/);
+ run("action('category:Viagem')");assert.match(el('panel').innerHTML,/Asa de brisa/);
+ run("action('magic:storm')");assert.match(el('panel').innerHTML,/III • Mesa/);
+ run("game.p.bag.saber=1;game.p.bag.sword=1;bag();action('pocket:Equipamento')");
+ assert.match(el('panel').innerHTML,/Sabre de coral/);
+ run("action('style:saber');hud(game)");assert.match(el('info').innerHTML,/Sabre de coral/);
+ run("options()");assert.match(el('panel').innerHTML,/Objetos detalhados/);
+ run("back();guide()");assert.match(el('panel').innerHTML,/Arpéu de escalada/);
+});
+

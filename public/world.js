@@ -13,6 +13,7 @@ function noise(x,z,s){
  return mix(mix(hash(i,j,s),hash(i+1,j,s),a),mix(hash(i,j+1,s),hash(i+1,j+1,s),a),b);
 }
 const biomes=['Prado do Mel','Mata dos Ipês','Serra Azul','Dunas de Cobre','Brejo de Vidro'];
+const V=typeof Voyage==='undefined'?require('./voyage'):Voyage;
 const walls=['wall','stoneWall','clayWall','limeWall'],doors=['door','twinDoor','copperDoor'];
 const panels=[...walls,...doors,'window'];
 const opening=b=>doors.includes(b.k)&&b.open?(b.k==='twinDoor'?1.18:.58):0;
@@ -65,9 +66,11 @@ const info={
 const key=(x,z)=>x+','+z;
 const distance=(a,b)=>hypot(a.x-b.x,a.z-b.z);
 const SIZE=24;
-function make(seed,protectedAreas=[]){
+V.register({names,recipes,info,build,advanced,things,foods});
+function make(seed,protectedAreas=[],avoid=[]){
  const makeFrontier=typeof Frontier==='undefined'?require('./frontier'):Frontier;
  const land=makeFrontier(seed,{hash,noise,clamp,mix,key,ease},protectedAreas);
+ const regions=V.regions(seed,{hash,noise,mix},land,avoid);
  const cache=new Map();
  function river(x,z){
   const shift=16+7*sin(z*.048)+16*(noise(1,z/54,seed+14)-noise(1,0,seed+14));
@@ -96,7 +99,7 @@ function make(seed,protectedAreas=[]){
   const h=mix(1.4,1.4+a*a*11+(b-.45)*1.9+max(0,noise(x/80,z/80,seed+9)-.5)*25,ease(clamp((d-7)/38,0,1)));
   const hill=land.mountain(x,z);
   const level=r<0?max(-3.5,r*.55):min(h+hill,.29*r+max(0,r-5)*.19+hill*ease(clamp((r-3)/19,0,1)));
-  return land.shape(x,z,level);
+  return regions.shape(x,z,land.shape(x,z,level));
  }
  // Só os vértices modificados entram no arquivo do mundo.
  // Cada par registra profundidade atual e a maior já extraída, em passos de 50 cm.
@@ -317,7 +320,7 @@ function make(seed,protectedAreas=[]){
  function layer(x,z,d=depth(x,z),back=false){
   const fill=back||d<round(legacyAmount(x,z,1))&&d>=round(legacyAmount(x,z));
   x=round(x/2)*2;z=round(z/2)*2;
-  const b=biome(x,z),q=hash(x,z,seed+313),sand=b===3||river(x,z)<1.32;
+  const b=biome(x,z),q=hash(x,z,seed+313),sand=regions.zone(x,z)?.k===0||b===3||river(x,z)<1.32;
   const crust=(b===2?1:b===4?4:3)+floor(q*2);
   let mat,kind,label,col;
 
@@ -340,7 +343,7 @@ function make(seed,protectedAreas=[]){
   }
   return {k:'ground',d,kind,label,col,mat,fill};
  }
- function wet(x,z){return river(x,z)<.48&&height(x,z)<0}
+ function wet(x,z){return (regions.zone(x,z)?.k===0||river(x,z)<.48)&&height(x,z)<0}
  function groundRay(p,reach=5.6){
   const dx=sin(p.yaw),dz=-cos(p.yaw),slope=Math.tan(p.pitch);
   const step=.083*cos(p.pitch);let x,z,y;
@@ -396,7 +399,7 @@ function make(seed,protectedAreas=[]){
    if(hash(i,j,seed+531)<.35)return null;
    let x=i*144+round(54*hash(i,j,seed+413))-27,z=j*144+round(54*hash(i,j,seed+123))-27;
    if(river(x,z)<4)x+=15;
-   return natural(x,z)>.6?[x,z]:null;
+   return !regions.zone(x,z)&&natural(x,z)>.6?[x,z]:null;
   };
   land.buildings(cx*SIZE,cz*SIZE,add);
   const stall=district(round((cx*SIZE+12)/144),round((cz*SIZE+12)/144));
@@ -405,6 +408,23 @@ function make(seed,protectedAreas=[]){
    let gx=cx*8+i,gz=cz*8+j,x=3*gx+.38+2.24*hash(gx,gz,seed+7),z=3*gz+.38+2.24*hash(gx,gz,seed+8);
    if(hypot(x,z)<11||land.precinct(x,z)||stall&&hypot(x-stall[0],z-stall[1])<4.6)continue;
    const b=biome(x,z),a=hash(gx,gz,seed+32),r=river(x,z);
+   const area=regions.zone(x,z);
+   if(area){
+    const d=hypot(x-area.x,z-area.z),Y=natural(x,z);
+    if(!area.k){
+     if(Y>.17&&Y<1.29&&a<.26)add('shell',x,z,{h:.61});
+     else if(Y>1.24&&a<.22)add('tree',x,z,{form:'palm',h:6});
+     else if(Y>.91&&a>.91)add('bush',x,z);
+     continue;
+    }
+    if(area.k===3){
+     if(d<24)continue;
+    }else if(d<area.r-6){
+     if(d>12&&a<(d<17?.43:.19))add('tree',x,z,{form:area.kind,h:12});
+     else if(d>16&&a>.935)add(area.k===2?'crystal':'bush',x,z);
+     continue;
+    }
+   }
    const grove=noise(x/16,z/16,seed+752),rock=noise(x/13,z/13,seed+431);
    const growth=clamp((grove-.285)*1.32,0,.82)*[.79,1,.74,.32,.71][b];
    const outcrop=rocky(x,z),green=b===0||b===1||b===4;
@@ -433,7 +453,7 @@ function make(seed,protectedAreas=[]){
    for(let j=floor((z-r)/SIZE);j<=floor((z+r)/SIZE);j++)
     for(let n of chunk(i,j))if((x-n.x)**2+(z-n.z)**2<=r*r)fn(n);
  }
- return {seed,land,rocky,biome,river,elev:surfacePoint,plane,height,local,shell,bounds,inside,layerAt,fine,amount,scoop,chunk,near,cache,apply,edit,depth,natural,layer,wet,groundRay,stamp:(x,z)=>dirty.get(key(x,z))||0};
+ return {regions,seed,land,rocky,biome,river,elev:surfacePoint,plane,height,local,shell,bounds,inside,layerAt,fine,amount,scoop,chunk,near,cache,apply,edit,depth,natural,layer,wet,groundRay,stamp:(x,z)=>dirty.get(key(x,z))||0};
 }
 function player(name='Nico',color=0){
  return {name,color,x:0,y:1.4,z:0,yaw:0,pitch:-.415,vy:0,hp:100,food:90,energy:100,xp:0,bag:{fruit:2},tool:'hand',seen:[0],home:[0,0],walk:0,cd:0,immune:4,swim:false};
@@ -443,16 +463,16 @@ function validSoil(obj){
  return !obj||typeof obj==='object'&&!Array.isArray(obj)&&Object.entries(obj).every(([id,q])=>/^(-?\d+\.\d{3},-?\d+\.\d{3},-?\d+\.\d{3}|-?\d+,-?\d+|-?\d+\.\d{3},-?\d+\.\d{3})$/.test(id)&&Array.isArray(q)&&q.length===2&&q[0]<=q[1]&&q.every(v=>Number.isInteger(v)&&v>=0&&v<=24));
 }
 function fresh(seed,title,name,color){
- return {seed,title,protectedAreas:[],p:player(name,color),cut:{},soil:{},base:{},time:210,rain:0,weather:85+hash(seed,12)*165,day:1};
+ return {seed,title,avoid:[],victories:{},protectedAreas:[],p:player(name,color),cut:{},soil:{},base:{},time:210,rain:0,weather:85+hash(seed,12)*165,day:1};
 }
 const enough=(p,cost)=>Object.entries(cost).every(([k,v])=>(p.bag[k]||0)>=v);
 function pay(p,cost){for(let k in cost)p.bag[k]-=cost[k]}
 function give(p,k,n){p.bag[k]=(p.bag[k]||0)+n}
 function level(p){return 1+floor(Math.sqrt(p.xp/35))}
 function trades(n,day){
- const choose=floor(hash(round(n.x),round(n.z),day)*4);
- return [[{wood:4},'fruit',3],[{stone:4},'iron',2],[{wood:6},'glass',1],[{iron:1},'copper',2],[{fiber:2},'stone',5],[{fruit:3},'glass',2],[{copper:1},'stew',2]].filter((_,i)=>i<3||i===3+choose);
+ const choose=floor(hash(round(n.x),round(n.z),day)*6);
+ return [[{wood:4},'fruit',3],[{stone:4},'iron',2],[{wood:6},'glass',1],[{iron:1},'copper',2],[{fiber:2},'stone',5],[{fruit:3},'glass',2],[{copper:1},'stew',2],[{fiber:4},'sail',1],[{glass:1},'tonic',1]].filter((_,i)=>i<3||i===3+choose);
 }
-return {walls,doors,panels,opening,validAreas,clamp,hash,noise,mix,key,distance,biomes,names,things,tools,recipes,build,info,advanced,foods,food,validSoil,SIZE,make,player,fresh,enough,pay,give,level,trades};
+return {V,roofs:V.roofs,walls,doors,panels,opening,validAreas,clamp,hash,noise,mix,key,distance,biomes,names,things,tools,recipes,build,info,advanced,foods,food,validSoil,SIZE,make,player,fresh,enough,pay,give,level,trades};
 })();
 if(typeof module!=='undefined')module.exports=World;

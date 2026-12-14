@@ -1,6 +1,7 @@
 'use strict';
 // Malhas facetadas em lotes. Cada vértice carrega posição, normal, cor e material.
 const Art=(()=>{
+ const Out=typeof Outlands==='undefined'?require('./outlands'):Outlands;
  const {PI,sin,cos,sqrt,hypot,max,min,abs}=Math, TAU=PI*2;
  const rgb=c=>typeof c==='number'?[(c>>16&255)/255,(c>>8&255)/255,(c&255)/255]:c;
  const tint=(c,f)=>rgb(c).map(v=>v*f);
@@ -571,14 +572,18 @@ const Art=(()=>{
    g.quad([0,0,-.217],[0,.049,-.136],[0,.052,-.016],[0,0,-.061],j?0xd16846:0x87edcf);
   });
  }
- function bow(g,u,loaded){
+ function bow(g,u,loaded,style){
   const mid=[-.037,.043,.234+.342*u];
   g.log([0,-.154,0],[0,.154,0],.035,.035,0x492c23,9,12);
   for(let j=-5;j<6;j++)g.log([0,j*.024,0],[0,j*.024+.011,0],.037,.037,j%2?0x956344:0x633629,7);
   for(const j of [-1,1]){
    const tip=[0,j*(.779-.074*u),.23+.134*u];
    const limb=[[0,j*.119,0],[0,j*.255,-.037],[0,j*.4,-.028+.05*u],[0,j*.59,.076+.108*u],[0,j*(.712-.067*u),.201+.117*u],tip];
-   g.thread(limb,[.048,.053,.044,.032,.023,.019],0x914124,8,12);
+   if(style)for(let i=2;i<=4;i++){
+    const [x,y,z]=limb[i];
+    g.log([x,y,z],[x+.012,y+j*.088,z-(style==='tideBow'?.138:.069)],.049,.004,style==='tideBow'?0x61efe1:0xcbed7a,5,9);
+   }
+   g.thread(limb,[.048,.053,.044,.032,.023,.019],style==='tideBow'?0x15566b:style==='reedBow'?0x6d8238:0x914124,8,12);
    g.thread(limb.map(([x,y,z])=>[x,y,z+.026]),[.019,.024,.019,.015,.01,.007],0xf1b764,6,9);
    for(let l=0;l<2;l++)g.log([0,j*(.137+l*.044),-.007],[0,j*(.164+l*.044),-.014],.051,.051,brass,8,9);
    g.gem(.001,j*.255,-.003,.056,.064,.047,0x34b9a3,9);
@@ -590,7 +595,20 @@ const Art=(()=>{
  function implement(g,k,point,angles=[0,-.32,.04],scale=1,t=0,pose=null){
   if(!k||k==='hand')return;
   g.joint(point,...angles,()=>{
-   if(k==='bow'){bow(g,pose?.pull||0,!pose||pose.loaded);return}
+   if(Out.cargo(g,k,t))return;
+   if(k==='bow'){bow(g,pose?.pull||0,!pose||pose.loaded,pose?.bowStyle);return}
+   if(k==='sword'&&pose?.swordStyle){
+    const frost=pose.swordStyle==='winterBlade',d=frost?0x71dafa:0xff684a;
+    g.log([0,-.23,0],[0,.229,0],.047,.057,0x422934);
+    g.gem(0,-.24,0,.078,.082,.071,d,9);
+    for(const j of [-1,1]){
+     g.thread([[0,.19,0],[.163*j,.235,0],[.284*j,.35,0]],[.069,.047,.008],brass,7,9);
+     for(let i=0;i<3;i++)g.gem(.086*j,.262+.078*i,0,.059,.124,.056,d,9);
+    }
+    g.shape([[.183,.07,.042],[.357,.122,.062],[.94,.077,.045,frost?0:.096],[1.098,.05,.039,frost?0:.159],[frost?1.348:1.188,0,0,frost?0:.214]],frost?0xb4e7ff:0xf7ce98,6,9);
+    for(let j of [-1,1])g.thread([[0,.254,j*.064],[0,.347,j*.065],[frost?0:.091,.95,j*.05]],[.026,.016,.003],d,4,2);
+    return;
+   }
    if(k==='arrow'){for(let i=-1;i<=1;i++)g.joint([i*.084,0,0],i*.08,.09*i,i,()=>arrow(g));return}
    g.piece('item-'+k,m=>itemModel(m,k));
    if(k==='torch')flames(g,t,.44,.52);
@@ -837,7 +855,9 @@ const Art=(()=>{
      for(const j of sides)g.gem(.885,1.14,.132*j,.083,.078,.08,brass);
     });
    }
-  }else if(k==='roof'){
+  }else if(['forge','altar'].includes(k))Out.station(g,k,time);
+  else if(['hip','valley','ridge','slope','flatRoof'].includes(k))Out.roof(g,k);
+  else if(k==='roof'){
    for(const j of sides){
     g.tri([-1.52,2.76,j*1.51],[1.52,2.76,j*1.51],[0,3.79,j*1.51],wood);
     g.box(0,2.823,j*1.51,3.43,.179,.165,trim);

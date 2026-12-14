@@ -5,7 +5,7 @@ const Simulation = (s,world,emit=()=>{},away=false)=>{
  const {clamp,key,distance,recipes,tools,build,names,enough,pay,give,level}=W;
  const {sin,cos,hypot,abs,min,max,round,floor,PI}=Math;
  const A=typeof Arcana==='undefined'?require('./arcana'):Arcana;
- A.ready(s.p);
+ A.ready(s.p);s.victories??={};s.discovered??={};
  let guest=null,mobs=[];
  let hit=new Map();
  const base=()=>Object.values(s.base);
@@ -17,8 +17,8 @@ const Simulation = (s,world,emit=()=>{},away=false)=>{
  s.soil??={};world.apply(s.soil,s.base);
  const builder=design(s,world,W,players,need);
  const {plan,panel,pad,loose,footprint,nearBox}=builder;
- const fauna=(typeof Wildlife==='undefined'?require('./wildlife'):Wildlife).create(W,world,players,solid,ground);
- const magic=A.play(W,world,s,players,by,solid,ground,mobs,say,hurt,target);
+ const fauna=(typeof Wildlife==='undefined'?require('./wildlife'):Wildlife).create(W,world,players,solid,ground,s);
+ const magic=A.play(W,world,s,players,by,solid,ground,mobs,say,hurt,target,fauna);
  // Só o anfitrião credita os pequenos materiais cobertos pela peça confirmada.
  function clearLoose(p,b){
   if(!pad(b)&&!loose(b.k))return '';
@@ -44,6 +44,7 @@ const Simulation = (s,world,emit=()=>{},away=false)=>{
   return f?f.y:world.wet(x,z)?max(-.94,world.height(x,z)):world.local(x,z)?world.bounds(x,z,y)[0]:world.height(x,z);
  }
  function solid(x,z,p){
+  if(world.regions.cavern(x,z)?.wall)return true;
   let stop=false;
   if(world.local(x,z)&&world.bounds(x,z,p.y)[1]<p.y+1.78)return true;
   world.near(x,z,4.63,n=>{
@@ -60,15 +61,32 @@ const Simulation = (s,world,emit=()=>{},away=false)=>{
    if(b.rot%2)[dx,dz]=[dz,dx];
    if(panel(b)&&dx<1.77&&dz<.39&&(!W.opening(b)||dx>W.opening(b)-.16))return true;
    if(b.k==='gate'&&abs(dx-1.22)<.5&&dz<.55)return true;
-   if(['beacon','bench','chest','lamp'].includes(b.k)&&nearBox(footprint(b),x,z,.202))return true;
+   if(['beacon','bench','chest','lamp','forge','altar'].includes(b.k)&&nearBox(footprint(b),x,z,.202))return true;
   }
   return false;
+ }
+ function grapple(p){
+  if(p.hook){p.hook=null;return}
+  if(!p.bag.hook||p.gripped||p.pinned||p.energy<18||p.hookWait>0)return say(p,'O arpéu precisa de 18 de fôlego e 2 s de descanso.');
+  const u=sin(p.yaw)*cos(p.pitch),v=-cos(p.yaw)*cos(p.pitch),h=sin(p.pitch);
+  for(let d=.4;d<=24;d+=.18){
+   const x=p.x+u*d,z=p.z+v*d,y=p.y+1.46+h*d;
+   const rock=world.inside(x,y,z)||world.regions.cavern(x,z)?.wall;
+   let found=rock||base().some(b=>y>b.y&&y<b.y+b.h&&nearBox(footprint(b),x,z,.09));
+   world.near(x,z,.48,n=>{if(!s.cut[n.id]&&['tree','rock','ore'].includes(n.k)&&y>=n.y&&y<n.y+n.h)found=true});
+   if(!found)continue;
+   if(d<2.2)break;
+   p.energy-=18;p.hook={x,y,z,time:1.57};p.hookWait=2;
+   return say(p,'Arpéu preso · H para soltar','draw');
+  }
+  say(p,'Mire em uma superfície entre 2 e 24 m.');
  }
  function move(p,i,dt){
   const f=clamp(+i.f||0,-1,1),a=clamp(+i.a||0,-1,1),len=hypot(f,a);
   if(Number.isFinite(i.yaw))p.yaw=i.yaw;
   if(Number.isFinite(i.pitch))p.pitch=clamp(i.pitch,-1.47,1.47);
-  if(p.gripped){p.vy=0;p.grace=p.buffer=0;p.moving=false;return}
+  p.hookWait=max(0,(p.hookWait||0)-dt);p.punch=max(0,(p.punch||0)-dt);
+  if(p.gripped||p.pinned){p.hook=null;p.gliding=false;p.vy=0;p.grace=p.buffer=0;p.moving=false;return}
   if(p.toss>0){
    const travel=dt*p.toss*24;
    p.toss=max(0,p.toss-dt);
@@ -83,24 +101,48 @@ const Simulation = (s,world,emit=()=>{},away=false)=>{
   if(p.grace>0&&p.buffer>0&&p.vy<=0){
    p.vy=p.swim?3.4:6.7;p.grace=p.buffer=0;
   }
-  const run=i.run&&p.energy>1&&len>0&&!p.swim;
-  p.energy=clamp(p.energy+(run?-12:8)*dt,0,100);
-  let value=(p.swim?2.8:run?8.4:4.85)*dt/max(len,1);
+  if(p.hook){
+   const q=p.hook,dx=q.x-p.x,dz=q.z-p.z,dy=q.y-p.y-1.15,D=hypot(dx,dz,dy),v=min(.87,18*dt/max(.3,D));
+   const x=p.x+dx*v,z=p.z+dz*v,y=p.y+dy*v;
+   if((q.time-=dt)<0||D<1.14||solid(x,z,{y})||ground(x,z,y)>y+.2||y+1.78>min(world.bounds(x,z,y)[1],world.regions.cavern(x,z)?.ceiling??Infinity)||s.base['r'+at(x,z)]&&y>s.base['r'+at(x,z)].y+.9){
+    p.hook=null;p.vy=dy>0?3.4:0;
+   }else{Object.assign(p,{x,y,z,vy:0,gliding:false,swim:false});return}
+  }
+  p.gliding=!!(p.bag.glider&&i.jump&&!onGround&&p.vy<-.8&&p.energy>1&&!p.swim&&!p.exhausted);
+  if(p.gliding&&p.energy<2)p.exhausted=true;
+  if(onGround)p.exhausted=false;
+  const run=!p.gliding&&i.run&&p.energy>1&&len>0&&!p.swim;
+  p.energy=clamp(p.energy+(p.gliding?-9:run?-12:p.bag.mantle?14:8)*dt,0,100);
+  let value=(p.gliding?10:p.swim?2.8:run?8.4:4.85)*dt/max(len,1);
   if(p.slow>0){value*=.36;p.slow=max(0,p.slow-dt)}
   let dx=(sin(p.yaw)*f+cos(p.yaw)*a)*value,dz=(-cos(p.yaw)*f+sin(p.yaw)*a)*value;
   if(len){
-   if(ground(p.x+dx,p.z,p.y)<p.y+.68&&!solid(p.x+dx,p.z,p))p.x+=dx;
-   if(ground(p.x,p.z+dz,p.y)<p.y+.68&&!solid(p.x,p.z+dz,p))p.z+=dz;
+   // Limite pelo gradiente, independente do tamanho do passo ou da taxa de quadros.
+   const traverse=(x,z)=>{
+    const here=ground(p.x,p.z,p.y),to=ground(x,z,p.y);
+    const step=s.base['g'+at(x,z)]||s.base['g'+at(p.x,p.z)];
+    if(to>p.y+(step?.59:.21)||solid(x,z,p))return;
+    if(!step&&to>here+1.02*hypot(x-p.x,z-p.z)+.00001&&to>p.y+.00001)return;
+    p.x=x;p.z=z;
+   };
+   const X=p.x,Z=p.z;traverse(X+dx,Z+dz);
+   if(X===p.x&&Z===p.z){traverse(X+dx,Z);traverse(p.x,Z+dz)}
+
    p.walk+=dt*(run?14:9);
   }
   p.moving=!!len;
   let h=ground(p.x,p.z,p.y);
   p.swim=h<-.45&&world.wet(p.x,p.z);
   if(onGround&&len&&p.vy<=0&&p.y-h<.37)p.y=h;
-  const ceiling=world.local(p.x,p.z)?world.bounds(p.x,p.z,p.y)[1]:Infinity;
-  p.vy-=dt*18;p.y+=dt*p.vy;
+  const ceiling=min(world.regions.cavern(p.x,p.z)?.ceiling??Infinity,world.local(p.x,p.z)?world.bounds(p.x,p.z,p.y)[1]:Infinity);
+  p.vy-=dt*18;if(p.gliding)p.vy=max(-2.12,p.vy);p.y+=dt*p.vy;
   if(p.y+1.78>ceiling){p.y=ceiling-1.78;p.vy=min(0,p.vy)}
-  if(p.y<=h){p.y=h;p.vy=0}
+  if(p.y<=h){
+   const speed=-p.vy;p.y=h;p.vy=0;p.gliding=false;
+   if(!away&&!p.swim&&speed>12.3&&p.immune<3){
+    p.immune=0;hurt(p,round(min(115,(speed*speed/36-4)*7)*(p.bag.mantle?.5:1)));
+   }
+  }
   let roof=s.base['r'+at(p.x,p.z)];
   if(roof&&p.y>roof.y+.91){p.y=roof.y+.91;p.vy=min(p.vy,0)}
  }
@@ -115,10 +157,10 @@ const Simulation = (s,world,emit=()=>{},away=false)=>{
    const dx=n.x-p.x,dz=n.z-p.z,d=hypot(dx,dz);
    if(d>5.25||n===p)return;
    const forward=dx*sin(p.yaw)-dz*cos(p.yaw),side=abs(dx*cos(p.yaw)+dz*sin(p.yaw));
-   const wide=['smith','sage'].includes(k)?.92:(W.panels.includes(k)||['gate','floor','roof','bridge'].includes(k))?1.48:k==='shop'?1:.55;
+   const wide=['smith','sage'].includes(k)?.92:(W.panels.includes(k)||['gate','floor',...W.roofs,'bridge'].includes(k))?1.48:k==='shop'?1:.55;
    if(forward<-.16||side>wide+.12*d)return;
    const y=p.y+1.55+Math.tan(p.pitch)*max(.1,forward);
-   const bottom=n.y+(k==='roof'?2.62:0),top=n.y+(n.h||1.85);
+   const bottom=n.y+(W.roofs.includes(k)?2.62:0),top=n.y+(n.h||1.85);
    const off=max(0,bottom-y,y-top);
    if(off>.4+.14*d)return;
    if(pad(n)&&off>.22)return;
@@ -131,6 +173,7 @@ const Simulation = (s,world,emit=()=>{},away=false)=>{
   if(wall&&!wall.node.open&&(!best||distance(p,best)>wall.dist-.02))best=wall.node;
   if(wall?.node.open&&!best)best=wall.node;
   for(let m of objects)consider(m);
+  if(!best||!['axe','pick','hammer','shovel'].includes(p.tool))for(let m of fauna.animals)if(!wall||distance(p,m)<wall.dist)consider(m);
   if(other)consider(other,'visitor');
   if((p.tool==='staff'||p.tool==='bow')&&!best){
    let closest=34;
@@ -187,10 +230,11 @@ const Simulation = (s,world,emit=()=>{},away=false)=>{
   say(p,msg+'  •  '+(next.meters??next.d*.5).toLocaleString('pt-BR')+' m  ·  '+next.label,t.kind==='soft'?t.mat==='sand'?'sand':'earth':t.mat==='stone'?'stone':'vein');
  }
  function need(p,k){
-  if(tools.includes(k)&&p.bag[k])return 'Você já tem este item.';
+  if((tools.includes(k)||W.V.wear.includes(k)||k==='mantle')&&p.bag[k])return 'Você já tem este item.';
   if(W.advanced.includes(k)&&!by(p,'bench',Infinity)&&!s.sharedBench)return 'Construa uma bancada para liberar.';
   if(k==='beacon'&&p.seen.length<5)return 'Descubra os cinco biomas.';
-  if((k==='stew'||k==='jam')&&!by(p,'fire'))return 'Aproxime-se da fogueira.';
+  if(['steel','bronze'].includes(k)&&!by(p,'forge',4.5))return 'Aproxime-se da forja.';
+  if(['roast','tonic','stew','jam'].includes(k)&&!by(p,'fire'))return 'Aproxime-se da fogueira.';
   if(!enough(p,recipes[k]))return 'Faltam materiais.';
   return '';
  }
@@ -199,21 +243,26 @@ const Simulation = (s,world,emit=()=>{},away=false)=>{
   p.hp=round((p.hp-amount)*10)/10;p.immune=.6;say(p,'−'+amount.toLocaleString('pt-BR')+' de vida','hurt');
   if(p.hp>0)return;
   if(p.raid){p.failed=true;return}
-  p.gripped=false;p.toss=0;p.charge=0;p.hp=100;p.food=70;p.immune=7;p.vy=0;
+  p.pinned=0;p.hook=null;p.gripped=false;p.toss=0;p.charge=0;p.hp=100;p.food=70;p.immune=7;p.vy=0;
   [p.x,p.z]=p.home;p.y=ground(p.x,p.z,p.y);
   say(p,'Você voltou ao acampamento.','return');
  }
  function act(p,cmd){
   if(!cmd||typeof cmd!=='object'||p.failed)return;
   const {op,k,idx}=cmd;
+  if(p.pinned){if(op==='struggle')magic.escape(p);return}
+  if(op==='grapple')return grapple(p);
+  if(op==='style'&&Object.hasOwn(W.V.gear,k)&&p.bag[k]){
+   const id=W.V.gear[k];p[id+'Style']=k;p.tool=id;p.pull=0;return;
+  }
   if(['temper','selectSpell','bind','inscribe','learn'].includes(op))return magic.action(p,op,k);
   if(op==='shoot')return magic.shoot(p);
   if(op==='hit'&&['staff','bow'].includes(p.tool))return;
-  if(op==='tool'&&tools.includes(k)&&(k==='hand'||p.bag[k])){p.pull=0;p.charge=0;p.tool=k;return}
+  if(op==='tool'&&tools.includes(k)&&(k==='hand'||p.bag[k])){p.pull=0;p.charge=0;p.tool=k;if(cmd.basic&&['sword','bow'].includes(k))p[k+'Style']='';return}
   if(op==='eat'){
    let item=W.foods.includes(k)&&p.bag[k]?k:W.food(p);
    if(!item)return say(p,'Encontre frutas nos arbustos.');
-   p.bag[item]--;p.food=min(100,p.food+({fruit:24,stew:60,jam:45})[item]);p.hp=min(100,p.hp+({fruit:6,stew:35,jam:10})[item]);
+   p.bag[item]--;p.food=min(100,p.food+({fruit:24,stew:60,jam:45,roast:58,tonic:6})[item]);p.hp=min(100,p.hp+({fruit:6,stew:35,jam:10,roast:20,tonic:42})[item]);
    if(item==='jam')p.energy=100;
    return say(p,'Você comeu '+names[item].toLowerCase()+'.','eat');
   }
@@ -232,6 +281,9 @@ const Simulation = (s,world,emit=()=>{},away=false)=>{
    }else{
     let why=need(p,k);if(why)return say(p,why);
     give(p,k,k==='arrow'?8:1);if(tools.includes(k))p.tool=k;
+    if(Object.hasOwn(W.V.gear,k)){
+     const id=W.V.gear[k];p.bag[id]=1;p[id+'Style']=k;p.tool=id;
+    }
    }
    pay(p,recipes[k]);p.xp+=8;
    say(p,k==='beacon'?'O atlas está completo!':(k==='arrow'?'+8 ':'+ ')+names[k]+gathered,'craft');return;
@@ -281,13 +333,17 @@ const Simulation = (s,world,emit=()=>{},away=false)=>{
   }
   if(!['use','hit'].includes(op)||p.cd>0)return;
   if(['staff','bow'].includes(p.tool)&&(t?.k==='mob'||t===s.p||t===guest))return say(p,'Segure o clique para lançar.');
-  p.cd=({sword:.43,axe:.61,hammer:.76,staff:.58,shovel:.44})[p.tool]||.36;
+  p.cd=({sword:p.swordStyle==='saber'?.32:.43,axe:.61,hammer:.76,staff:.58,shovel:.44})[p.tool]||.36;
   if(!t)return say(p,'','miss');
   if(t.k==='ground')return mine(p,t);
+  if(t.k==='animal'){
+   if(op!=='hit'||distance(p,t)>3.1)return say(p,'Aproxime-se para caçar.');
+   return fauna.hit(t,p,p.tool==='sword'?A.melee(p):p.tool==='axe'?20:7,say);
+  }
   if(t===s.p||t===guest||t.k==='mob'){
    if(distance(p,t)>(p.tool==='sword'?3.6:2.9))return say(p,'Chegue mais perto.');
    const dmg=({sword:A.melee(p),axe:20,pick:12,hammer:28,shovel:9})[p.tool]||6;
-   if(t.k==='mob')return magic.hit(p,t,dmg);
+   if(t.k==='mob'){if(p.tool==='sword'&&p.swordStyle==='winterBlade')t.chill=2;return magic.hit(p,t,dmg)}
    if(guest?.raid)hurt(t,dmg);else return say(p,'Aliados estão protegidos.');
    return say(p,'−'+dmg,'hit');
   }
@@ -296,7 +352,7 @@ const Simulation = (s,world,emit=()=>{},away=false)=>{
   let count=t.k==='tree'&&p.tool!=='axe'?4:1;
   let left=count-(hit.get(t.id)||0)-1;
   if(left>0){hit.set(t.id,count-left);return say(p,names[t.k]+' • mais '+left,'hit')}
-  let drops=({tree:{wood:5,fiber:2},twig:{wood:2},pebble:{stone:2},rock:{stone:5},ore:{iron:3,stone:1},crystal:{glass:2},copperRock:{copper:3},bush:{fruit:3,fiber:1}})[t.k];
+  let drops=({shell:{coral:2},tree:{wood:5,fiber:2},twig:{wood:2},pebble:{stone:2},rock:{stone:5},ore:{iron:3,stone:1},crystal:{glass:2},copperRock:{copper:3},bush:{fruit:3,fiber:1}})[t.k];
   if(!drops)return;
   s.cut[t.id]=s.day+(t.k==='bush'?1:4);hit.delete(t.id);
   p.xp+=4;for(let k in drops)give(p,k,drops[k]);
@@ -320,6 +376,10 @@ const Simulation = (s,world,emit=()=>{},away=false)=>{
    p.food=max(0,p.food-dt*(.06+(p.moving?.048:0)+(s.rain&&!covered?.06:0)));
    if(!p.food&&p.immune<=0){hurt(p,2);p.immune=4}
    if(by(p,'fire',3.6)&&!p.raid)p.hp=min(100,p.hp+dt*4);
+   const region=world.regions.zone(p.x,p.z);
+   if(region&&!s.discovered[region.kind]){
+    s.discovered[region.kind]=true;p.xp+=35;say(p,W.V.biomes[region.kind]+' · +35 XP','craft');
+   }
    let b=world.biome(p.x,p.z);if(!p.seen.includes(b)){p.seen.push(b);p.xp+=25;say(p,W.biomes[b]+' • +25 XP','craft')}
   }
   magic.tick(dt,night);fauna.tick(dt,night);

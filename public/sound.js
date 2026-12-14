@@ -1,6 +1,6 @@
 'use strict';
 function ForestSound(){
- let ac,vol,breeze,rain,brook,soon=0,foot=0,drop=0;
+ let ac,vol,breeze,rain,brook,soon=0,foot=0,drop=0,cry=0,kind=0;
  function noise(freq,type){
   const b=ac.createBuffer(1,ac.sampleRate*3,ac.sampleRate),a=b.getChannelData(0);
   for(let i=0;i<a.length;i++)a[i]=Math.random()*2-1;
@@ -11,8 +11,13 @@ function ForestSound(){
  function wake(value){
   try{
    if(!ac){
-    ac=new AudioContext();vol=ac.createGain();vol.connect(ac.destination);
-    breeze=noise(396,'lowpass');rain=noise(2600,'highpass');brook=noise(878,'bandpass');
+    ac=new AudioContext();vol=ac.createGain();if(ac.createDynamicsCompressor){
+     const limiter=ac.createDynamicsCompressor();
+     limiter.threshold.value=-12;limiter.knee.value=8;limiter.ratio.value=8;
+     limiter.attack.value=.004;limiter.release.value=.22;
+     vol.connect(limiter).connect(ac.destination);
+    }else vol.connect(ac.destination);
+    breeze=noise(396,'lowpass');rain=noise(1550,'lowpass');brook=noise(878,'bandpass');
    }
    vol.gain.value=value;ac.resume().catch(()=>{});
   }catch{}
@@ -32,8 +37,35 @@ function ForestSound(){
   f.frequency.exponentialRampToValueAtTime(end,start+len);v.gain.value=level;
   src.connect(f).connect(v).connect(vol);src.start(start);
  }
+ // Frequências, duração, repetições e intervalo por espécie.
+ const calls={
+  cow:[121,79,1.23,1,0],sheep:[340,223,.38,3,.17],hen:[709,367,.122,4,.143],
+  deer:[536,244,.64,2,.41],maca:[1891,536,.345,2,.34],turtle:[184,237,.18,2,.29],
+  0:[847,1144,.14,2,.157],1:[434,812,.51,3,.081],2:[266,213,.63,3,.156],
+  3:[1202,522,.083,5,.092],4:[151,282,.31,2,.3],5:[312,799,1.1,1,0],
+  6:[208,119,.26,2,.156],7:[2451,3711,.12,3,.135],8:[83,41,.58,2,.26],
+  9:[551,328,.76,3,.241],10:[222,86,.234,2,.221],11:[599,235,.12,3,.1],
+  12:[132,357,1.33,1,0],13:[216,515,1.41,1,0],14:[98,34,.84,3,.28],15:[1440,186,.188,4,.077]
+ };
+ function call(k,gain=1){
+  if(!calls[k])return;
+  const [a,b,d,n,t]=calls[k],jitter=.96+.08*Math.random(),amp=Math.max(.001,gain)*(a>800?.044:.108);
+  for(let i=0;i<n;i++){
+   const v=(i%2?.87:1)*jitter;
+   tone(a*v,b*v,d,amp,i*t,'triangle');
+   tone(a*1.985*v,b*2.04*v,d*.89,amp*.29,i*t+.022);
+  }
+  if(['3','6','8','10','11','14','maca','turtle'].includes(String(k)))wash(a*7,149,d+.16,.32*gain);
+  if(k==12||k==13){
+   tone(b*.94,b*.56,1.47,amp*.74,.59,'triangle');
+   tone(a*.79,a*.47,1.63,amp*.87,.1);wash(805,98,1.48,gain*.43);
+   if(k==13)tone(1474,986,1.03,.042*gain,.46);
+  }
+ }
  function play(name){
   if(!vol)return;
+  if(name?.startsWith('call-'))return call(name.slice(5));
+  if(name==='counter'){wash(1490,103,.18,.46);tone(249,55,.32,.19,.036,'triangle');return}
   if(name?.startsWith('charge-')){
    const freq=({energy:217,storm:88,ice:678,ember:130,mend:288,bloom:432,gale:375,well:106})[name.slice(7)];
    if(freq){tone(freq,freq*2,.58,.066);tone(freq*1.5,freq*3,.45,.044,.11)}
@@ -92,22 +124,31 @@ function ForestSound(){
   else if(name==='wood'){tone(169,69,.141,.21,0,'triangle');tone(422,121,.089,.106,.024,'triangle')}
   else if(name==='pulse')tone(721,93,.15,.143,0,'triangle');
   else if(name==='craft'||name==='return')[392,493.88,587,784].forEach((v,i)=>tone(v,v,.56,.103,i*.078));
-  else if(name==='hurt')tone(146,38,.36,.185,0,'triangle');
+  else if(name==='hurt'){tone(155,39,.32,.192,0,'triangle');wash(2030,150,.211,.34);tone(92,42,.31,.14,.17);tone(185,101,.19,.062,.03,'triangle')}
   else if(name==='hit'||name==='harvest'){tone(227,37,.183,.27,0,'triangle');if(name==='harvest')tone(728,984,.23,.075,.067)}
   else if(name==='miss')tone(342,48,.16,.072);
   else if(name==='eat')tone(320,690,.136,.146);
   else tone(632,478,.093,.057);
  }
- function ambient(t,rainfall,day,g){
+ function ambient(t,rainfall,day,g,rainVolume=55){
   if(!vol||ac.state!=='running')return;
   let player=g?.p;
+  if(player&&t>cry){
+   cry=t+1.9+Math.random()*2.2;
+   const herd=[...(g.mobs||[]),...(g.animals||g.sim?.animals||[])].filter(m=>m.hp>0&&World.distance(player,m)<21);
+   if(herd.length){
+    const m=herd[kind++%herd.length];
+    call(m.kind??m.type,.71*(1-World.distance(player,m)/22));
+   }
+  }
+  rainfall*=rainVolume/55;
   const water=g?Math.max(0,1-Math.abs(g.w.river(player.x,player.z))/9):.23;
   const indoors=player&&g.s.base['r'+World.key(Math.round(player.x/3),Math.round(player.z/3))];
-  rain.setTargetAtTime(rainfall*(indoors?.036:.086+.012*Math.sin(t*.83)),ac.currentTime,.32);
+  rain.setTargetAtTime(rainfall*(indoors?.008:.018+.003*Math.sin(t*.83)),ac.currentTime,.32);
   if(rainfall>.23&&t>drop){
    drop=t+.104+Math.random()*.51;
    const q=indoors?396:803+Math.random()*671;
-   tone(q,q*1.4,.059+.055*Math.random(),rainfall*.027,0,'triangle');
+   tone(q,q*1.4,.059+.055*Math.random(),rainfall*.009,0,'triangle');
   }
   breeze.setTargetAtTime(.127+Math.sin(t*.42)*.045,ac.currentTime,.28);
   brook.setTargetAtTime(water*.19,ac.currentTime,.2);

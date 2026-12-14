@@ -15,9 +15,10 @@ const Catalog=(()=>{
   else if(k==='glass')Art.node(g,{k:'crystal',x:0,y:0,z:0,b:0,r:.055});
   else if(k==='stone'){
    g.gem(0,.42,0,.79,.71,.623,0xa3afc1);g.gem(.42,.15,-.37,.48,.34,.44,0x8193a6);
-  }else if(k==='copper'||k==='iron'){
+  }else if(k==='copper'||k==='iron')Art.node(g,{k:k==='copper'?'copperRock':'ore',x:0,y:0,z:0,b:2,r:.4});
+  else if(k==='bronze'||k==='steel'){
    for(let i=0;i<3;i++){
-    const col=k==='copper'?0xff8745:0xabcee6,y=i===2?.4:0,z=i===2?0:i*.8-.4;
+    const col=k==='bronze'?0xff8745:0xabcee6,y=i===2?.4:0,z=i===2?0:i*.8-.4;
     g.shape([[y,0,0,0,z],[y,1,.38,0,z],[y+.294,.929,.32,0,z],[y+.36,.86,.271,0,z],[y+.36,0,0,0,z]],col,12,9,.25);
    }
   }else if(k==='wood'){
@@ -30,7 +31,8 @@ const Catalog=(()=>{
   }else if(k==='fiber'){
    for(let i=-3;i<=3;i++)g.thread([[0,0,0],[.128*i,.64,.18*Math.sin(i)],[.28*i,1.45-.22*Math.abs(i),.33*Math.sin(i)]],[.07,.156,.006],i%2===0?0x96ce56:0x4a974c);
    g.log([0,.14,0],[0,.25,0],.21,.275,0xf8bf6b,10);
-  }else Art.implement(g,k,[0,0,0],[.23,0,World.tools.includes(k)?-.61:0],1,1.5);
+  }else if(Voyage.gear[k])Art.implement(g,Voyage.gear[k],[0,0,0],[.23,0,-.61],1,1.5,{loaded:true,swordStyle:k,bowStyle:k});
+  else Art.implement(g,k,[0,0,0],[.23,0,World.tools.includes(k)?-.61:0],1,1.5);
   const a=new Float32Array(g.a);
   if(k==='bridge'||k==='floor')for(let i=1;i<a.length;i+=10)a[i]=Math.max(-.54,a[i]);
   models.set(k,a);return a;
@@ -83,13 +85,14 @@ const Catalog=(()=>{
  const craftGroups={
   'Início':['bench','axe','pick','shovel','torch','fire'],
   'Ferramentas':['axe','pick','shovel','hammer','torch'],
-  'Armas':['bow','arrow','sword','staff','hammer','axe'],
-  'Construções':World.build,'Comida':['stew','jam']
+  'Armas':['bow','arrow','sword','staff','reedBow','saber','tideBow','winterBlade','hammer','axe'],
+  'Forja':['steel','bronze','forge'],'Viagem':['sail','glider','hook','mantle'],
+  'Construções':World.build,'Comida':['stew','jam','roast','tonic']
  };
- const categories={'Todas':World.build,'Abrigo':['floor','wall','door','window','roof','bridge'],'Paredes':[...World.walls,'window'],'Portas':World.doors,'Mobília':['fire','bench','chest','lamp'],'Viagem':['gate','beacon']};
- const bagGroups={'Tudo':[],'Recursos':World.things.filter(k=>!World.foods.includes(k)),'Equipamento':World.tools,'Comida':World.foods};
- const glyph={'Início':'fire','Ferramentas':'pick','Armas':'sword','Construções':'home','Comida':'fruit','Tudo':'bag','Recursos':'wood','Equipamento':'axe'};
- const labels={'Início':'Receitas de campo','Ferramentas':'Coleta e exploração','Armas':'Combate','Construções':'Peças e estruturas','Comida':'Cozinha','Recursos':'Materiais','Equipamento':'Itens equipáveis','Tudo':'Minha mochila'};
+ const categories={'Todas':World.build,'Abrigo':['floor','wall','door','window','roof','bridge'],'Telhados':World.roofs,'Oficina':['bench','forge','altar'],'Paredes':[...World.walls,'window'],'Portas':World.doors,'Mobília':['fire','bench','chest','lamp'],'Viagem':['gate','beacon']};
+ const bagGroups={'Tudo':[],'Recursos':World.things.filter(k=>!World.foods.includes(k)&&!Voyage.wear.includes(k)&&k!=='mantle'),'Equipamento':World.tools,'Comida':World.foods};
+ const glyph={Forja:'fire',Viagem:'gate','Início':'fire','Ferramentas':'pick','Armas':'sword','Construções':'home','Comida':'fruit','Tudo':'bag','Recursos':'wood','Equipamento':'axe'};
+ const labels={Forja:'Fundição de metais',Viagem:'Travessia e relíquias','Início':'Receitas de campo','Ferramentas':'Coleta e exploração','Armas':'Combate','Construções':'Peças e estruturas','Comida':'Cozinha','Recursos':'Materiais','Equipamento':'Itens equipáveis','Tudo':'Minha mochila'};
  function topBar(bag){
   const bench=game.sim.by(game.p,'bench',Infinity)||game.s.sharedBench;
   return '<div class="workbar"><div class="mainTabs">'+btn('bag','Inventário','bag',bag?'chosen':'')+btn('craft','Fabricação','work',bag?'':'chosen')+'</div>'+
@@ -103,7 +106,7 @@ const Catalog=(()=>{
   const buildTab=!isBag&&tab==='Construções';
   const subs=buildTab?'<div class="subtabs">'+Object.keys(categories).map(g=>btn('filter:'+g,g,'',g===sub?'on':'')).join('')+'</div>':'';
   const tiles=items.map(k=>{
-   const count=amount(p,k),owns=tools.includes(k)&&(k==='hand'||count>0),equipped=tools.includes(k)&&p.tool===k;
+   const count=amount(p,k),owns=tools.includes(k)&&(k==='hand'||count>0),equipped=Voyage.gear[k]?p.tool===Voyage.gear[k]&&p[p.tool+'Style']===k:p.tool===k&&!p[k+'Style'];
    let why=isBag?'':game.sim.need(p,k);
    const locked=!isBag&&why.startsWith('Construa uma bancada');
    const action=isBag?'inspect:':build.includes(k)?'piece:':'select:';
@@ -121,20 +124,22 @@ const Catalog=(()=>{
  }
  function details(k,bag){
   const p=game.p,amt=amount(p,k),equipped=p.tool===k;
+  const style=Voyage.gear[k],active=style?p[style+'Style']===k:equipped&&!p[k+'Style'];
   const title=(k==='hand'?'<div class="showcase emptyHands">'+icon('hand')+'</div>':display(k))+
    '<div class="detailTitle"><h3>'+(k==='sword'&&p.tempered?'Espada de diamante':names[k])+'</h3><small>'+(bag?k==='hand'?'':amt+' na mochila':World.advanced.includes(k)?'Bancada':'Básico')+'</small></div><p>'+(k==='sword'&&p.tempered?'Aprimorada por Ivo. Dano 56.':info[k])+'</p>'+(k==='staff'?btn('magic','Abrir grimório','book','mini'):'');
+  if(style&&amt)return title+confirm('style:'+k,active&&p.tool===style?'Em uso':'Equipar no espaço '+(style==='sword'?4:9),active&&p.tool===style);
   if(bag){
    const equip=tools.includes(k),eat=World.foods.includes(k),dest=build.includes(k)?'build':'craft';
    const others=Object.keys(recipes).filter(id=>recipes[id][k]).slice(0,4);
    return title+(others.length?'<div class="eyebrow">Usado em</div><div class="related">'+others.map(id=>btn('recipe:'+id,thumb(id)+'<span>'+names[id]+'</span>')).join('')+'</div>':'')+
-    '<span class="notice">'+(equipped?'Equipado':eat?(amt?'Pronto para consumir':'Mochila vazia'):equip?'Atalho '+(tools.indexOf(k)+1):'Material de fabricação')+'</span>'+
-    (equip?confirm('equip:'+k,equipped?'Em uso':'Equipar',equipped||k!=='hand'&&!amt):eat?confirm('eat:'+k,'Comer',!amt):confirm(dest,'Ver receitas',false));
+    '<span class="notice">'+(active?'Equipado':eat?(amt?'Pronto para consumir':'Mochila vazia'):equip?'Atalho '+(tools.indexOf(k)+1):Voyage.wear.includes(k)||k==='mantle'?'Ativo enquanto estiver na mochila':'Material de fabricação')+'</span>'+
+    (equip?confirm('equip:'+k,active?'Em uso':'Equipar',active||k!=='hand'&&!amt):eat?confirm('eat:'+k,'Comer',!amt):confirm(dest,'Ver receitas',false));
   }
   const why=game.sim.need(p,k),owned=tools.includes(k)&&p.bag[k],part=build.includes(k);
   return title+'<div class="eyebrow">Materiais &nbsp; · &nbsp; Tenho / preciso</div>'+
    '<div class="materials">'+Object.entries(recipes[k]).map(([id,v])=>tally(id,v)).join('')+'</div>'+
    '<span class="notice '+(why&&!owned?'missing':'')+'">'+(why||(part?'Pronto para posicionar':'Pronto para fabricar'))+'</span>'+
-   (owned?confirm('equip:'+k,equipped?'Em uso':'Equipar',equipped):confirm((part?'place:':'make:')+k,part?'Posicionar peça':'Fabricar',!!why));
+   (owned?confirm('equip:'+k,active?'Em uso':'Equipar',active):confirm((part?'place:':'make:')+k,part?'Posicionar peça':'Fabricar',!!why));
  }
  function inspect(k){
   if(!['bag','craft','build'].includes(section)||game.pick===k||!game.shown?.includes(k))return;
@@ -148,7 +153,7 @@ const Catalog=(()=>{
   const p=game.p;
   tab=tab??(section==='bag'?game.pocket:'Tudo');
   const owned=tools.filter(k=>p.bag[k]||k==='hand');
-  const items=tab==='Tudo'?[...owned,...things.filter(k=>p.bag[k])]:tab==='Equipamento'?owned:bagGroups[tab];
+  const items=tab==='Tudo'?[...owned,...things.filter(k=>p.bag[k])]:tab==='Equipamento'?[...owned,...[...Voyage.wear,'mantle'].filter(k=>p.bag[k])]:bagGroups[tab];
   if(section!=='bag'||!items.includes(game.pick))game.pick=items.find(k=>p.bag[k])||items[0];
   game.pocket=tab;game.shown=items;page(true,tab,'',items);
  }

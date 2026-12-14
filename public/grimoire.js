@@ -21,10 +21,11 @@ const Grimoire=(()=>{
   game.rune=k;
   const spell=spells[k],learned=k==='energy'||p.known.includes(k),equipped=k==='energy'||p.slots.includes(k);
   const bench=game.sim.by(p,'bench',Infinity)||game.s.sharedBench;
+  const altar=game.sim.by(p,'altar',4.5),tier=Arcana.tier(k),ready=altar||tier===1&&bench;
   let actions=learned?
    (equipped?submit('selectSpell:'+k,p.spell===k?'Selecionado':'Usar no cajado',p.spell===k):'')+
    (k==='energy'?'':btn('bind:'+k,equipped?'Retirar dos espaços':'Equipar feitiço','','action')):
-   price(spell.cost)+submit('inscribe:'+k,bench?'Gravar na bancada':'Construa uma bancada',!bench||!World.enough(p,spell.cost)||p.raid);
+   price(spell.cost)+submit('inscribe:'+k,altar?'Gravar na mesa':tier>1?'Aproxime-se da mesa':bench?'Gravar na bancada':'Construa uma bancada',!ready||!World.enough(p,spell.cost)||p.raid);
   const cards=Object.entries(spells).map(([id,o])=>{
    const tag=id==='energy'?'Padrão':p.slots.includes(id)?'Espaço '+(p.slots.indexOf(id)+1):p.known.includes(id)?'Aprendido':'Para aprender';
    return '<button class="runeCard '+(k===id?'picked':'')+'" data-do="magic:'+id+'" style="--glow:'+o.color+'">'+glyph(id)+'<b>'+o.name+'</b><small>'+tag+'</small></button>';
@@ -32,7 +33,7 @@ const Grimoire=(()=>{
   const belt=Array.from({length:4},(_,i)=>p.slots[i]?btn('magic:'+p.slots[i],glyph(p.slots[i])+spells[p.slots[i]].name):'<span>Vazio</span>').join('');
   const body=Catalog.topBar(true)+'<div class="runeBook"><div><div class="row"><h2>Grimório</h2><small>'+p.slots.length+' de 4 espaços</small></div><div class="beltRunes">'+belt+'</div><div class="runeGrid">'+cards+'</div>'+
    '<p>Crie runas com materiais, encontre-as nas criaturas ou visite Lia na vila. O Pulso está sempre disponível.</p></div>'+
-   '<aside class="spellSide" style="--glow:'+spell.color+'"><div class="amulet">'+glyph(k)+'</div><h2>'+spell.name+'</h2><small>'+(k==='dart'?'Automático  ·  ':spell.time.toLocaleString('pt-BR')+' s de carga  ·  ')+(spell.damage?spell.damage.toLocaleString('pt-BR')+' de dano':k==='bloom'?'Cura':'Controle')+' · '+spell.cd.toLocaleString('pt-BR')+' s de recarga'+'</small><p>'+spell.desc+'</p>'+actions+
+   '<aside class="spellSide" style="--glow:'+spell.color+'"><div class="amulet">'+glyph(k)+'</div><h2>'+spell.name+'</h2><small>'+(k==='dart'?'Automático  ·  ':spell.time.toLocaleString('pt-BR')+' s de carga  ·  ')+(spell.damage?spell.damage.toLocaleString('pt-BR')+' de dano':k==='bloom'?'Cura':'Controle')+' · '+spell.cd.toLocaleString('pt-BR')+' s de recarga'+'</small><p>'+spell.desc+'</p>'+(k==='energy'?'':'<small>'+['','I • Bancada ou mesa','II • Mesa de feitiços','III • Mesa e material raro'][tier]+'</small>')+actions+
    '<small>8 para equipar o cajado • Z para trocar</small></aside></div>';
   modal('grimoire','Grimório',body,true,true);
  }
@@ -60,7 +61,7 @@ const Grimoire=(()=>{
   if(p.tool==='bow'&&!g.part){
    h.hidden=false;
    const hint=!p.bag.arrow?'C → Armas • Fabrique flechas':p.pull?'Solte para disparar':'Segure para mirar';
-   set('spellHUD','<div style="--glow:#ffd678"><div class="runeSlots"><b>Arco do vale</b><kbd>'+(p.bag.arrow||0)+' flechas</kbd></div><div class="charge"><i style="width:'+Math.round(100*(p.pull||0))+'%"></i></div><small>'+hint+'</small></div>');return;
+   set('spellHUD','<div style="--glow:#ffd678"><div class="runeSlots"><b>'+(names[p.bowStyle]||'Arco do vale')+'</b><kbd>'+(p.bag.arrow||0)+' flechas</kbd></div><div class="charge"><i style="width:'+Math.round(100*(p.pull||0))+'%"></i></div><small>'+hint+'</small></div>');return;
   }
   h.hidden=p.tool!=='staff'||!!g.part;
   if(h.hidden)return;
