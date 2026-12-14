@@ -13,22 +13,36 @@ function noise(x,z,s){
  return mix(mix(hash(i,j,s),hash(i+1,j,s),a),mix(hash(i,j+1,s),hash(i+1,j+1,s),a),b);
 }
 const biomes=['Prado do Mel','Mata dos Ipês','Serra Azul','Dunas de Cobre','Brejo de Vidro'];
-const names={diamond:'Diamante',smith:'Ivo, o ferreiro',sage:'Lia, a escriba',cottage:'Casa da vila',sign:'Marco da vila',well:'Poço',shovel:'Pá',hammer:'Marreta sísmica',staff:'Cajado astral',jam:'Compota',window:'Janela',soil:'Terra',sand:'Areia',clay:'Argila',ground:'Solo',wood:'Madeira',stone:'Pedra',fruit:'Fruta',iron:'Ferro',copper:'Cobre',glass:'Vidro de lua',fiber:'Fibra',
+const walls=['wall','stoneWall','clayWall','limeWall'],doors=['door','twinDoor','copperDoor'];
+const panels=[...walls,...doors,'window'];
+const opening=b=>doors.includes(b.k)&&b.open?(b.k==='twinDoor'?1.18:.58):0;
+const names={bow:'Arco do vale',arrow:'Flechas',stoneWall:'Parede de granito',clayWall:'Tijolo rubro',limeWall:'Taipa clara',twinDoor:'Porta dupla',copperDoor:'Porta de cobre',lamp:'Lampião de jardim',diamond:'Diamante',smith:'Ivo, o ferreiro',sage:'Lia, a escriba',cottage:'Casa da vila',sign:'Marco da vila',well:'Poço',shovel:'Pá',hammer:'Marreta sísmica',staff:'Cajado astral',jam:'Compota',window:'Janela',soil:'Terra',sand:'Areia',clay:'Argila',ground:'Solo',wood:'Madeira',stone:'Pedra',fruit:'Fruta',iron:'Ferro',copper:'Cobre',glass:'Vidro de lua',fiber:'Fibra',
  hand:'Mãos',axe:'Machado',pick:'Picareta',sword:'Espada solar',torch:'Tocha',stew:'Sopa',fire:'Fogueira',floor:'Piso',wall:'Parede',door:'Porta',roof:'Telhado',bridge:'Ponte',bench:'Bancada',chest:'Baú',gate:'Tear',beacon:'Farol',
  tree:'Árvore',rock:'Rocha',bush:'Framboeseira',ore:'Veio de ferro',copperRock:'Cobre nativo',crystal:'Cristal lunar',shop:'Mascate',twig:'Galho',pebble:'Pedra solta',mob:'Fiapo',visitor:'Viajante'};
-const things=['diamond','wood','stone','fruit','fiber','iron','copper','glass','soil','sand','clay','stew','jam'];
-const tools=['hand','axe','pick','sword','torch','shovel','hammer','staff'];
+const things=['arrow','diamond','wood','stone','fruit','fiber','iron','copper','glass','soil','sand','clay','stew','jam'];
+const tools=['hand','axe','pick','sword','torch','shovel','hammer','staff','bow'];
 const recipes={
+ bow:{wood:3,fiber:4},arrow:{wood:1,stone:1},
+ stoneWall:{stone:4},clayWall:{clay:2,stone:1},limeWall:{sand:2,fiber:1,wood:1},
+ twinDoor:{wood:4,fiber:2,iron:1},copperDoor:{wood:1,copper:2},lamp:{wood:1,copper:1,glass:1},
  shovel:{wood:2,stone:1},hammer:{wood:2,iron:3,copper:2},staff:{wood:3,glass:2,copper:1},jam:{fruit:3,clay:1},window:{wood:1,fiber:1},
  axe:{wood:2,stone:1},pick:{wood:2,stone:2},torch:{wood:1,fiber:1},stew:{fruit:2},sword:{wood:1,iron:2},
  fire:{wood:3,stone:3},floor:{wood:2},wall:{wood:2},door:{wood:2,fiber:1},roof:{wood:3,fiber:2},bridge:{wood:3},
  bench:{wood:5,stone:2},chest:{wood:4},gate:{stone:6,iron:2,glass:2},beacon:{wood:8,copper:4,glass:4,iron:4}
 };
-const build=['fire','floor','wall','door','roof','bridge','bench','chest','gate','beacon','window'];
-const advanced=['sword','staff','hammer','window','bridge','chest','gate','beacon','jam'];
+const build=['fire','floor','wall','door','roof','bridge','bench','chest','gate','beacon','window','stoneWall','clayWall','limeWall','twinDoor','copperDoor','lamp'];
+const advanced=['twinDoor','copperDoor','lamp','sword','staff','hammer','window','bridge','chest','gate','beacon','jam'];
 const foods=['stew','jam','fruit'];
 const food=p=>foods.find(k=>p.bag[k]>0);
-const info={diamond:'Abaixo de 6 metros. Mais frequente na Serra Azul. Leve ao ferreiro da vila.',
+const info={
+ bow:'Segure o clique para esticar a corda. Solte para disparar. Leva 0,8 s para chegar à potência máxima. Atalho 9.',
+ arrow:'Cada fabricação rende 8 flechas para o arco. O contador fica na barra de itens.',
+ stoneWall:'Blocos de granito cinza. Aceita janelas e sustenta o telhado.',
+ clayWall:'Fiadas de tijolos de argila em tons de terracota. Aceita janelas.',
+ limeWall:'Taipa cor de areia com vigas escuras e detalhes verdes. Aceita janelas.',
+ twinDoor:'Duas folhas de carvalho se abrem juntas com E. Deixe a entrada livre.',
+ copperDoor:'Porta de cobre com rebites e um visor circular. Use E para abrir.',
+ lamp:'Coloque onde preferir. O lampião acende ao entardecer e se apaga de manhã.',diamond:'Abaixo de 6 metros. Mais frequente na Serra Azul. Leve ao ferreiro da vila.',
  shovel:'Escava solo macio. Use Q para devolver terra ao buraco.',
  hammer:'Rompe até duas camadas de rocha por golpe. Dano 28.',
  staff:'Segure o clique para lançar. Pulso causa 86,4 de dano. Use Z para mudar de feitiço.',
@@ -439,6 +453,6 @@ function trades(n,day){
  const choose=floor(hash(round(n.x),round(n.z),day)*4);
  return [[{wood:4},'fruit',3],[{stone:4},'iron',2],[{wood:6},'glass',1],[{iron:1},'copper',2],[{fiber:2},'stone',5],[{fruit:3},'glass',2],[{copper:1},'stew',2]].filter((_,i)=>i<3||i===3+choose);
 }
-return {validAreas,clamp,hash,noise,mix,key,distance,biomes,names,things,tools,recipes,build,info,advanced,foods,food,validSoil,SIZE,make,player,fresh,enough,pay,give,level,trades};
+return {walls,doors,panels,opening,validAreas,clamp,hash,noise,mix,key,distance,biomes,names,things,tools,recipes,build,info,advanced,foods,food,validSoil,SIZE,make,player,fresh,enough,pay,give,level,trades};
 })();
 if(typeof module!=='undefined')module.exports=World;

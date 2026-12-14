@@ -4,17 +4,28 @@ Aventura de sobrevivência em primeira e terceira pessoa. Alfa para PC, teclado 
 
 [Jogar no Render](https://avesso-3d.onrender.com) · [Visão de produto e superprompt](SUPERPROMPT.md)
 
-## Alfa 0.5.0 • Tempestade no vale
+## Alfa 0.6.0 • Luz entre os ipês
+
+Um dia no vale dura 12 minutos. O céu muda entre manhã dourada, tarde azul, poente rosado e luar. Nuvens em movimento, névoa, poeira e frestas nas copas acompanham a posição da luz. Para ver os feixes no WebGL, use **Equilibrado** ou **Alto**. Experimente a Mata dos Ipês em **X 218, Z 8** na semente **1154**, olhando a nordeste por volta das **7h30**.
+
+- Vacas, galinhas, cervos e ovelhas andam, se alimentam e se afastam quando você se aproxima. São animais de ambientação. Os grupos se formam pela semente e pelo bioma, e as posições temporárias ficam sob controle do anfitrião. Ao reabrir um mundo eles voltam a se formar.
+- A mata tem samambaias, flores, moitas e grama alta. A serra tem rochas com fissuras, o brejo tem turfa e as dunas têm areia ondulada e suculentas. A grama e as plantas detalhadas se concentram ao redor do jogador.
+- O movimento dos monstros acompanha a distância percorrida. O espadachim balança a capa, o morcego flexiona as asas, o golem transfere o peso entre as pernas e o chacal prepara o bote. A bruxa ergue um círculo de cristais durante o lançamento.
+- **C → Armas** contém o Arco do vale e flechas em lotes de oito. Use **9** para equipar, mantenha o clique esquerdo para puxar e solte para disparar. A carga máxima leva 0,8 s. O dano varia de 18 a 54. A trajetória tem queda e a flecha para em obstáculos.
+- **B → Paredes** inclui granito, tijolo rubro e taipa clara. Todas aceitam janela e recuperam o acabamento anterior ao retirá-la. Em **Portas** há a porta de cobre e a porta dupla. As duas folhas abrem juntas com **E**. O lampião de jardim em **Mobília** acende ao anoitecer.
+
+### A vila e o grimório
 
 A semente **1154** tem a vila de Boa Aurora em **X −50, Z −50** e um lago em **X 88, Z −9**. O atlas em **M** localiza a vila mais próxima em qualquer semente. As casas compõem o cenário exterior. Os dois moradores trabalham na praça. Mire neles e use **E**.
 
 - Ivo, o ferreiro, transforma a espada solar de 36 de dano na espada de diamante de 56 de dano por 1 diamante, 3 ferros e 1 vidro de lua. Os diamantes se formam entre 6 e 11 metros de profundidade. A Serra Azul é a região mais promissora.
 - Lia, a escriba, ensina uma runa à escolha em troca de 3 vidros de lua. Também é possível obter runas ao vencer criaturas ou gravá-las na bancada pelo grimório.
 - **G** ou **Inventário → Grimório** abre a coleção. Equipe até quatro runas. Retirar uma runa libera o espaço e preserva o aprendizado. **8** equipa o cajado já fabricado. **Z** percorre os feitiços equipados e o Pulso básico.
-- Segure o clique esquerdo até a carga completar. Soltar antes cancela o disparo. Cada lançamento exige outro clique. As magias compartilham uma pausa de 1 segundo e têm recargas individuais. O número sobre cada runa mostra o tempo restante. A recarga persiste ao salvar.
+- Segure o clique esquerdo até a carga completar. Soltar antes cancela o disparo. Após um lançamento com carga, solte e pressione novamente. Essas magias compartilham uma pausa de 1 segundo e têm recargas individuais. Para repetir a Centelha, mantenha o clique pressionado. O número sobre cada runa mostra o tempo restante. A recarga persiste ao salvar.
 
 | Feitiço | Carga | Recarga | Efeito |
 |---|---|---|---|
+| Centelha | Imediata | 0,5 s | 19 de dano por disparo. Automática enquanto o clique estiver pressionado |
 | Pulso | 1,8 s | 1 s | 86,4 de dano. Sempre disponível |
 | Geada | 2 s | 4 s | Lança atravessa a fileira. 59 de dano, 5 adicionais por segundo por 3 s, seguidos de 2 s de lentidão |
 | Bola de fogo | 1,65 s | 3 s | 72 no alvo direto e 52 nos demais em uma esfera de 2,8 m de raio |
@@ -42,7 +53,7 @@ Abra **Inventário** (I) para conferir a mochila, equipar ferramentas, comer ou 
 
 - Mire na borda de um piso pronto para ampliar a casa na mesma altura. Pilares alcançam o terreno mais baixo. Encostas podem ser recortadas automaticamente em até 3,1 metros acima do piso vizinho. Desmontar a fundação desfaz o recorte sem apagar a mineração anterior.
 - Mire na borda para encaixar uma parede. Use **R** para trocar o lado. Selecione **Abrigo → Janela** e clique na parede já construída para abrir um vão. **X** sobre a janela restaura a parede.
-- Baú, fogueira e bancada aceitam posicionamento livre. Um toque em **R** gira 15 graus e segurar gira continuamente. A prévia considera o volume de outros móveis, o espaço de abertura das portas e as paredes.
+- Baú, lampião, fogueira e bancada aceitam posicionamento livre. Um toque em **R** gira 15 graus e segurar gira continuamente. A prévia considera o volume de outros móveis, o espaço de abertura das portas e as paredes.
 
 ### Escavar e minerar
 
@@ -75,6 +86,7 @@ Use Node.js 22 ou 24. Na pasta do projeto, execute `npm test` para testar e `npm
 | Roda do mouse | Percorrer os itens disponíveis em ambos os sentidos, incluindo comida. Clique para comer. Durante a construção, a roda troca a peça. |
 | 1 a 5, F | Mãos, machado, picareta, espada, tocha e alimentação com F |
 | 6 a 8, Q | Pá, marreta e cajado. Q com a pá para aterrar |
+| 9 | Arco do vale. Segure o clique esquerdo e solte para disparar |
 | I, C, B | Mochila, fabricação e construção |
 | Clique, R, botão direito | Colocar, girar e cancelar a prévia |
 | X | Desmontar peça própria, com devolução parcial |

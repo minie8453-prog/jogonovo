@@ -17,6 +17,7 @@ const Simulation = (s,world,emit=()=>{},away=false)=>{
  s.soil??={};world.apply(s.soil,s.base);
  const builder=design(s,world,W,players,need);
  const {plan,panel,pad,loose,footprint,nearBox}=builder;
+ const fauna=(typeof Wildlife==='undefined'?require('./wildlife'):Wildlife).create(W,world,players,solid,ground);
  const magic=A.play(W,world,s,players,by,solid,ground,mobs,say,hurt,target);
  // Só o anfitrião credita os pequenos materiais cobertos pela peça confirmada.
  function clearLoose(p,b){
@@ -57,9 +58,9 @@ const Simulation = (s,world,emit=()=>{},away=false)=>{
    if(b.y>p.y+1.8||p.y>b.y+b.h)continue;
    let dx=abs(x-b.x),dz=abs(z-b.z);
    if(b.rot%2)[dx,dz]=[dz,dx];
-   if(panel(b)&&dx<1.77&&dz<.39&&(b.k!=='door'||!b.open||dx>.447))return true;
+   if(panel(b)&&dx<1.77&&dz<.39&&(!W.opening(b)||dx>W.opening(b)-.16))return true;
    if(b.k==='gate'&&abs(dx-1.22)<.5&&dz<.55)return true;
-   if(['beacon','bench','chest'].includes(b.k)&&nearBox(footprint(b),x,z,.202))return true;
+   if(['beacon','bench','chest','lamp'].includes(b.k)&&nearBox(footprint(b),x,z,.202))return true;
   }
   return false;
  }
@@ -114,7 +115,7 @@ const Simulation = (s,world,emit=()=>{},away=false)=>{
    const dx=n.x-p.x,dz=n.z-p.z,d=hypot(dx,dz);
    if(d>5.25||n===p)return;
    const forward=dx*sin(p.yaw)-dz*cos(p.yaw),side=abs(dx*cos(p.yaw)+dz*sin(p.yaw));
-   const wide=['smith','sage'].includes(k)?.92:['wall','window','door','gate','floor','roof','bridge'].includes(k)?1.48:k==='shop'?1:.55;
+   const wide=['smith','sage'].includes(k)?.92:(W.panels.includes(k)||['gate','floor','roof','bridge'].includes(k))?1.48:k==='shop'?1:.55;
    if(forward<-.16||side>wide+.12*d)return;
    const y=p.y+1.55+Math.tan(p.pitch)*max(.1,forward);
    const bottom=n.y+(k==='roof'?2.62:0),top=n.y+(n.h||1.85);
@@ -131,7 +132,7 @@ const Simulation = (s,world,emit=()=>{},away=false)=>{
   if(wall?.node.open&&!best)best=wall.node;
   for(let m of objects)consider(m);
   if(other)consider(other,'visitor');
-  if(p.tool==='staff'&&!best){
+  if((p.tool==='staff'||p.tool==='bow')&&!best){
    let closest=34;
    const slope=Math.tan(p.pitch);
    for(const foe of objects){
@@ -206,8 +207,9 @@ const Simulation = (s,world,emit=()=>{},away=false)=>{
   if(!cmd||typeof cmd!=='object'||p.failed)return;
   const {op,k,idx}=cmd;
   if(['temper','selectSpell','bind','inscribe','learn'].includes(op))return magic.action(p,op,k);
-  if(op==='hit'&&p.tool==='staff')return;
-  if(op==='tool'&&tools.includes(k)&&(k==='hand'||p.bag[k])){p.tool=k;return}
+  if(op==='shoot')return magic.shoot(p);
+  if(op==='hit'&&['staff','bow'].includes(p.tool))return;
+  if(op==='tool'&&tools.includes(k)&&(k==='hand'||p.bag[k])){p.pull=0;p.charge=0;p.tool=k;return}
   if(op==='eat'){
    let item=W.foods.includes(k)&&p.bag[k]?k:W.food(p);
    if(!item)return say(p,'Encontre frutas nos arbustos.');
@@ -229,10 +231,10 @@ const Simulation = (s,world,emit=()=>{},away=false)=>{
     if(k==='beacon')s.win=true;
    }else{
     let why=need(p,k);if(why)return say(p,why);
-    give(p,k,1);if(tools.includes(k))p.tool=k;
+    give(p,k,k==='arrow'?8:1);if(tools.includes(k))p.tool=k;
    }
    pay(p,recipes[k]);p.xp+=8;
-   say(p,k==='beacon'?'O atlas está completo!':'+ '+names[k]+gathered,'craft');return;
+   say(p,k==='beacon'?'O atlas está completo!':(k==='arrow'?'+8 ':'+ ')+names[k]+gathered,'craft');return;
   }
   const t=target(p);
   if(op==='fill'){
@@ -260,7 +262,7 @@ const Simulation = (s,world,emit=()=>{},away=false)=>{
    if(t.k==='gate'&&guest)return say(p,'Há uma visita em curso.');
    if(pad(t)&&base().some(b=>builder.under(b,t)))return say(p,'Remova o que está sobre o piso.');
    if(t.k==='window'){
-    t.k='wall';give(p,'fiber',1);return say(p,'Janela retirada. Parede restaurada.','wood');
+    t.k=W.walls.includes(t.finish)?t.finish:'wall';delete t.finish;give(p,'fiber',1);return say(p,'Janela retirada. Parede restaurada.','wood');
    }
    if(builder.detaches(t))return say(p,'Esse trecho ficaria sem apoio. Desmonte o telhado a partir da borda.');
    delete s.base[t.id];if(pad(t))world.apply(s.soil,s.base);for(let [k,v] of Object.entries(recipes[t.k]))give(p,k,floor(v/2));
@@ -268,7 +270,7 @@ const Simulation = (s,world,emit=()=>{},away=false)=>{
    return say(p,'Peça desmontada.','hit');
   }
   if(op==='use'&&t){
-   if(t.k==='door'){if(!p.raid)t.open=!t.open;return say(p,p.raid?'Porta trancada.':'Porta '+(t.open?'aberta':'fechada'))}
+   if(W.doors.includes(t.k)){if(!p.raid)t.open=!t.open;return say(p,p.raid?'Porta trancada.':'Porta '+(t.open?'aberta':'fechada'),p.raid?'tap':'hinges')}
    if(t.k==='chest'&&p.raid){
     let v=min(3-(p.loot||0),t.bag.wood||0);
     if(v>0){t.bag.wood-=v;p.loot=(p.loot||0)+v;(p.reserved??=[]).push([t.id,v]);return say(p,'Carga recolhida. Volte ao Tear!','craft')}
@@ -278,7 +280,7 @@ const Simulation = (s,world,emit=()=>{},away=false)=>{
    if(t.k==='fire'&&!p.raid){p.home=[t.x+1.25,t.z];return say(p,'Ponto de retorno marcado.')}
   }
   if(!['use','hit'].includes(op)||p.cd>0)return;
-  if(p.tool==='staff'&&(t?.k==='mob'||t===s.p||t===guest))return say(p,'Segure o clique para lançar.');
+  if(['staff','bow'].includes(p.tool)&&(t?.k==='mob'||t===s.p||t===guest))return say(p,'Segure o clique para lançar.');
   p.cd=({sword:.43,axe:.61,hammer:.76,staff:.58,shovel:.44})[p.tool]||.36;
   if(!t)return say(p,'','miss');
   if(t.k==='ground')return mine(p,t);
@@ -320,8 +322,8 @@ const Simulation = (s,world,emit=()=>{},away=false)=>{
    if(by(p,'fire',3.6)&&!p.raid)p.hp=min(100,p.hp+dt*4);
    let b=world.biome(p.x,p.z);if(!p.seen.includes(b)){p.seen.push(b);p.xp+=25;say(p,W.biomes[b]+' • +25 XP','craft')}
   }
-  magic.tick(dt,night);
+  magic.tick(dt,night);fauna.tick(dt,night);
  }
- return {tick,move,act,target,by,ground,plan,need,magic,get mobs(){return mobs},get guest(){return guest},set guest(p){guest=p;if(p)A.ready(p)}};
+ return {tick,move,act,target,by,ground,plan,need,magic,animals:fauna.animals,get mobs(){return mobs},get guest(){return guest},set guest(p){guest=p;if(p)A.ready(p)}};
 };
 if(typeof module!=='undefined')module.exports=Simulation;

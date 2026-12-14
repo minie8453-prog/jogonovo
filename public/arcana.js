@@ -10,6 +10,7 @@ const Arcana=(()=>{
   mend:{name:'Seiva',color:'#94efaf',time:1.7,damage:0,cd:9,radius:3.6,desc:'Raízes envolvem as criaturas em um raio de 3,6 m. Prendem por 6 s e interrompem o ataque.',cost:{fruit:5,fiber:4}},
   gale:{name:'Rajada',color:'#9ab8ff',time:1.25,damage:48,cd:4,desc:'Um leque de vento empurra e atordoa os inimigos à frente, até 8 m.',cost:{fiber:3,glass:1}},
   bloom:{name:'Aurora',color:'#ffd0ab',time:1.7,damage:0,cd:12,desc:'Consome uma fruta e restaura 38 de vida. Um aliado a até 5 m recupera 19.',cost:{fruit:4,fiber:2,glass:1}},
+  dart:{name:'Centelha',color:'#82ffe1',time:0,damage:19,cd:.5,desc:'Mantenha o clique pressionado para lançar dois dardos de luz por segundo.',cost:{glass:1,copper:1,fiber:2}},
   well:{name:'Vórtice',color:'#ca9bff',time:2.3,damage:32,cd:14,radius:4.6,desc:'Atrai as criaturas para o centro por 2 s. Combine com a bola de fogo.',cost:{iron:2,glass:3}}
  };
  const runes=Object.keys(spells).slice(1);
@@ -19,7 +20,7 @@ const Arcana=(()=>{
   {name:'Guardião de quartzo',hp:146,speed:1.21,hit:16,spell:'ice',gift:'iron'},
   {name:'Escorpião de cobre',hp:78,speed:1.8,hit:11,spell:'ember',gift:'copper'},
   {name:'Sapo de névoa',hp:86,speed:1.55,hit:9,spell:'storm',gift:'glass'},
-  {name:'Fiapo',hp:48,speed:1.64,hit:8,spell:'ice',gift:'glass'},
+  {name:'Fiapo',hp:48,speed:1.64,hit:8,spell:'dart',gift:'glass'},
   {name:'Espadachim do poente',hp:122,speed:3.14,hit:17,spell:'gale',gift:'iron',range:2.54,wind:.59,delay:1.88},
   {name:'Morcego-rei',hp:168,speed:3.5,hit:14,spell:'bloom',gift:'glass',range:6.6,wind:.58,delay:3.85},
   {name:'Golem de basalto',hp:236,speed:1.16,hit:24,spell:'well',gift:'iron',range:3.4,wind:1.1,delay:3.5},
@@ -40,7 +41,7 @@ const Arcana=(()=>{
   p.known=[...new Set(p.known.filter(k=>runes.includes(k)))];
   p.slots=[...new Set(p.slots.filter(k=>p.known.includes(k)))].slice(0,4);
   if(!p.slots.includes(p.spell))p.spell='energy';
-  p.charge=0;p.latch=false;p.castCD=0;p.slow=0;p.gripped=false;p.toss=0;
+  p.charge=0;p.pull=0;p.latch=false;p.castCD=0;p.slow=0;p.gripped=false;p.toss=0;
   p.cool=Object.fromEntries(Object.keys(spells).map(k=>[k,max(0,min(spells[k].cd,Number(p.cool?.[k])||0))]));
  }
  const melee=p=>p.tempered?56:36;
@@ -124,12 +125,30 @@ const Arcana=(()=>{
     else hurt(other,spec.damage);
    }
   }
+  function shoot(p){
+   if(p.tool!=='bow'||!p.bag.bow||!p.bag.arrow||!p.pull||p.swim||p.cd>0||p.gripped)return;
+   const f=cos(p.pitch),u=p.pull;
+   shots.push({x:p.x,y:p.y+1.55,z:p.z,vx:sin(p.yaw)*f,vy:sin(p.pitch),vz:-cos(p.yaw)*f,
+    k:'arrow',guest:p!==s.p,life:42,speed:16+u*18,damage:round(18+36*u)});
+   p.released=u;p.pull=0;p.bag.arrow--;p.cd=.39;p.releases=(p.releases||0)+1;
+   say(p,'','loose');
+  }
   function cast(p,held,dt){
    p.castCD=max(0,(p.castCD||0)-dt);
    for(const key in p.cool)p.cool[key]=max(0,p.cool[key]-dt);
+   if(p.tool==='bow'&&held&&p.bag.bow&&p.bag.arrow>0&&!p.swim&&!p.gripped&&p.cd<=0){
+    if(!p.pull)say(p,'','draw');
+    p.pull=min(1,(p.pull||0)+dt/.8);
+   }else p.pull=0;
    if(!held||p.tool!=='staff'||!p.bag.staff||p.swim){p.charge=0;p.latch=false;return}
    const k=p.slots.includes(p.spell)?p.spell:'energy',spec=spells[k];
    if(p.castCD>1e-6||p.cool[k]>1e-6||p.latch||p.cd>.001)return;
+   if(k==='dart'){
+    const f=cos(p.pitch);
+    shots.push({x:p.x,y:p.y+1.55,z:p.z,vx:sin(p.yaw)*f,vy:sin(p.pitch),vz:-cos(p.yaw)*f,k,guest:p!==s.p,life:26});
+    p.castCD=spec.cd;p.cool[k]=spec.cd;p.cd=.12;p.casts=(p.casts||0)+1;
+    say(p,'','cast-dart');return;
+   }
    if(!p.charge){
     if(k==='bloom'&&!p.bag.fruit){p.latch=true;return say(p,'Aurora precisa de uma fruta.')}
     say(p,'','charge-'+k);
@@ -178,9 +197,9 @@ const Arcana=(()=>{
     if(b.k==='floor'||b.k==='bridge'){if(h<.12&&h>-.32)return true;continue}
     if(h<0||h>b.h)continue;
     if(b.k==='roof'){if(h>2.7)return true;continue}
-    if(['wall','door','window'].includes(b.k)){
+    if(W.panels.includes(b.k)){
      const a=b.rot%2?dz:dx,breadth=b.rot%2?dx:dz;
-     if(a>1.54||breadth>.17||b.open&&a<.56||b.k==='window'&&a<.64&&h>1.12&&h<2.04)continue;
+     if(a>1.54||breadth>.17||a<W.opening(b)&&h<2.34||b.k==='window'&&a<.64&&h>1.12&&h<2.04)continue;
      return true;
     }
    }
@@ -188,6 +207,11 @@ const Arcana=(()=>{
   }
   const tagged=new WeakMap(),cold=new WeakMap();
   function impact(q,p,m){
+   if(q.k==='arrow'){
+    if(m)hit(p,m,q.damage);
+    else say(p,'','thud');
+    burst(q,'arrow',.25,.36);return;
+   }
    const k=q.k,dmg=spells[k].damage;
    burst(q,k,k==='ember'?.68:.36,k==='ember'?2.8:1);
    if(m){
@@ -213,8 +237,9 @@ const Arcana=(()=>{
     const [owner,visitor]=players(),p=q.guest?visitor:owner;
     if(!p){q.life=0;continue}
     const seen=tagged.get(q)||new Set();tagged.set(q,seen);
-    for(let rest=dt*(q.enemy?9:q.k==='ember'?18:24);rest>0&&q.life>0;rest-=.12){
+    for(let rest=dt*(q.speed||(q.enemy?9:q.k==='ember'?18:q.k==='dart'?31:24));rest>0&&q.life>0;rest-=.12){
      const step=min(.12,rest);
+     if(q.k==='arrow')q.vy-=10*step/(q.speed*q.speed);
      q.life-=step;q.x+=step*q.vx;q.y+=step*q.vy;q.z+=step*q.vz;
      if(cover(q)||q.life<=0){
       q.x-=step*q.vx;q.y-=step*q.vy;q.z-=step*q.vz;
@@ -239,7 +264,7 @@ const Arcana=(()=>{
      }
      const r=q.guest?owner:visitor;
      if(q.life>0&&visitor?.raid&&r&&!seen.has(r)&&W.distance(q,r)<.5&&q.y>=r.y&&q.y<r.y+1.94){
-      seen.add(r);hurt(r,spells[q.k].damage);if(ice)r.slow=3;
+      seen.add(r);hurt(r,q.damage??spells[q.k].damage);if(ice)r.slow=3;
       if(q.k==='ember')impact(q,p,null);else burst(q,q.k);
       if(!ice)q.life=0;
      }
@@ -321,7 +346,11 @@ const Arcana=(()=>{
      v.y=h;v.vy=0;m.y=h+1.73;m.x=v.x;m.z=v.z;continue;
     }
     const dx=(p.x-m.x)/d,dz=(p.z-m.z)/d;
-    m.yaw= Math.atan2(-dx,dz);
+    const aim=Math.atan2(-dx,dz);
+    if(!frozen){
+     const turn=aim-(m.yaw??aim);
+     m.yaw=(m.yaw??aim)+Math.atan2(sin(turn),cos(turn))*min(1,dt*(m.type===8?5:12));
+    }
     if(frozen){m.wind=0;m.rush=0;m.dove=false}
     else if(m.wind>0){
      m.wind=max(0,m.wind-dt);
@@ -342,7 +371,13 @@ const Arcana=(()=>{
     if(m.pull&&!m.root){vx=(m.cx-m.x)*2.2;vz=(m.cz-m.z)*2.2}
     if(m.push&&!m.root){vx=m.dx*14;vz=m.dz*14}
     const x=m.x+vx*dt,z=m.z+vz*dt;
-    if((vx||vz)&&!solid(x,z,m)&&(!world.wet(x,z)||[1,4,5,7].includes(m.type))) {m.x=x;m.z=z}
+    const moved=(vx||vz)&&!solid(x,z,m)&&(!world.wet(x,z)||[1,4,5,7].includes(m.type));
+    if(moved){
+     m.stride=(m.stride||0)+hypot(x-m.x,z-m.z)*(m.type===8?3.5:m.type===10?2.74:3.94);
+     m.x=x;m.z=z;
+    }
+    if(!frozen)m.walk=(m.walk||0)+((moved?1:0)-(m.walk||0))*min(1,dt*10);
+    if(bat&&!frozen)m.wing=(m.wing||0)+dt*(m.carry!=null?16:10);
     const groundY=ground(m.x,m.z);
     if(!bat)m.y=groundY;
     else{
@@ -361,7 +396,7 @@ const Arcana=(()=>{
     }
    }
   }
-  return {action,cast,tick,hit,aimArea,get shots(){return shots},get bursts(){return bursts}};
+  return {action,cast,shoot,tick,hit,aimArea,get shots(){return shots},get bursts(){return bursts}};
  }
  return {play,ready,spells,runes,forge,beasts,species,newMob,melee};
 })();

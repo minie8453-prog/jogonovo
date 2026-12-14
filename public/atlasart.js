@@ -134,7 +134,9 @@ const AtlasArt=(()=>{
  }
  function beast(g,m,p,t){
   if(m.type>=6){fauna.body(g,m,p,t);status(g,m,t);return}
-  const a=m.frost?0:t,phase=m.phase||0,s=sin(5*a+phase),hop=max(0,s)*.34;
+  const a=m.clock??t,phase=m.phase||0,s=sin(5*a+phase),walk=m.walk??1;
+  const hit=m.recover?sin(PI*m.recover/.46):0;
+  const hop=max(0,s)*.34*walk+.177*hit;
   const hue=(col)=>m.flash>0?0xffdfab:m.frost?0x6fa6b2:col;
   const type=m.type;
   g.place(m.x,m.y+(type===1?1.26+.158*s:type===4||type===0?hop:type===2?.05*abs(s):.012),m.z,m.yaw??atan2(m.x-p.x,p.z-m.z));
@@ -153,7 +155,7 @@ const AtlasArt=(()=>{
      g.ball(0,.316,0,.116,.39,.096,hue(0x8d513a));
      g.ball(0,.316,.051,.064,.314,.052,0xffc17a);
     });
-    g.ball(j*.301,.107,-.047,.17,.108,.334,hue(0x684734));
+    g.ball(j*.301,.107+hop*.192,-.047-hop*.55,.17,.108,.334,hue(0x684734));
     for(let i=0;i<3;i++)g.log([j*.19,.646,-.436+.193*i],[j*.31,.997,-.737+.196*i],.12,0,0xe8ba68,5);
    }
    eyes(.174,.769,.598,light);
@@ -174,9 +176,9 @@ const AtlasArt=(()=>{
    g.gem(0,1.159,0,.794,.745,.536,hue(steel),15);
    g.gem(0,1.822,0,.454,.514,.447,hue(0x76665d),15,7);
    for(let j of [-1,1]){
-    g.gem(j*.424,.38,.11*j*s,.368,.504,.376,hue(0x4a5362),15);
+    g.gem(j*.424,.38,.19*j*s*walk,.368,.504,.376,hue(0x4a5362),15);
     g.gem(j*.76,1.422,0,.382,.467,.412,hue(0x938677),15);
-    g.gem(j*.902,.834,.265-.2*s*j,.316,.476,.374,hue(0x685e54),15);
+    g.gem(j*.902,.834,.265-.2*s*j*walk+.38*hit,.316,.476,.374,hue(0x685e54),15);
     g.gem(j*.747,1.89,0,.151,.499,.174,0x77c4e4,9);
    }
    g.gem(0,1.246,.46,.213,.323,.134,0x71ddff,2);
@@ -184,18 +186,18 @@ const AtlasArt=(()=>{
   }else if(type===3){
    for(let i=0;i<4;i++)g.ball(0,.351,i*.213-.379,.328,.231,.235,hue(i%2?0xb35f33:0x8e482b));
    for(let j of [-1,1]){
-    for(let i=0;i<4;i++)g.thread([[.191*j,.333,.183*i-.31],[.554*j,.425,.212*i-.34],[.739*j,.028,.255*i-.312+.071*sin(i+a*9)]],.053,hue(0x9c542f),5);
+    for(let i=0;i<4;i++)g.thread([[.191*j,.333,.183*i-.31],[.554*j,.425,.212*i-.34],[.739*j,.028,.255*i-.312+.092*sin(i+a*9)*walk]],.053,hue(0x9c542f),5);
     g.ball(j*.379,.363,.669,.224,.15,.285,hue(0xd47539));
     g.gem(j*.441,.416,.934,.135,.082,.194,bone);
    }
-   g.thread([[0,.314,-.411],[0,.628,-.765],[0,1.02,-.681],[0,1.172,-.22],[.147*s,.949,.037]],[.14,.125,.116,.083,.014],hue(0x774036),7);
-   g.gem(.147*s,1.007,.027,.077,.124,.076,0xfaad42,2);eyes(.136,.47,.401,light);
+   g.thread([[0,.314,-.411],[0,.628,-.765],[0,1.02,-.681],[0,1.172,-.22],[.147*s,.949-.245*hit,.037+.73*hit]],[.14,.125,.116,.083,.014],hue(0x774036),7);
+   g.gem(.147*s,1.007-.245*hit,.027+.73*hit,.077,.124,.076,0xfaad42,2);eyes(.136,.47,.401,light);
   }else if(type===4){
    g.ball(0,.361,0,.568,.391,.582,hue(0x317566));
    g.ball(0,.475,.334,.544,.35,.334,hue(0x528963));
    g.ball(0,.347,.546,.413,.217+.044*s,.232,0xa8ca6a);
    for(let j of [-1,1]){
-    g.ball(j*.432,.223,-.357,.266,.22,.427,hue(0x4b7772));
+    g.ball(j*.432,.223,-.357-hop*.57,.266,.22,.427,hue(0x4b7772));
     g.ball(j*.278,.746,.396,.163,.191,.171,0xb9cc79);
     g.gem(j*.49,.426,.11,.116,.113,.126,0x83e0c3,2,5);
    }
@@ -263,10 +265,18 @@ const AtlasArt=(()=>{
    circle(g,[q.x,q.y+.087,q.z],r*p.charge/spec.time,c);
   }
   for(const q of (game.away?game.shots:game.sim?.magic?.shots)||[]){
+   if(q.k==='arrow'){
+    g.place(q.x,q.y,q.z,atan2(q.vx,-q.vz));
+    g.joint([0,0,0],0,atan2(q.vy,Math.hypot(q.vx,q.vz)),0,()=>g.joint([0,0,.886],0,0,t,()=>art.arrow(g,.84)));
+    continue;
+   }
    const c=q.enemy?0xd358fc:glow(q.k);
    g.place(q.x,q.y,q.z,atan2(-q.vx,q.vz));
    g.joint([0,0,0],0,-Math.asin(max(-1,min(1,q.vy))),t*7,()=>{
-    if(q.k==='ice'){
+    if(q.k==='dart'){
+     g.gem(0,0,0,.086,.086,.254,0xcffff5,2,5);
+     for(const j of [-1,1])g.log([j*.058,0,.12],[j*.162,0,-.589],.051,0,c,5,2);
+    }else if(q.k==='ice'){
      g.log([0,0,-.42],[0,0,.95],.183,0,0xb1f7ff,6,2);
      for(let i=0;i<5;i++){
       const a=i*1.257;
@@ -291,7 +301,7 @@ const AtlasArt=(()=>{
   }
   g.place();
   for(const e of (game.away?game.bursts:game.sim?.magic?.bursts)||[]){
-   const {x,y,z,k}=e,c=k==='hex'?0xee66ff:k==='quake'?0xffaf59:glow(k),u=1-e.t/(e.len||.38),r=e.r||1;
+   const {x,y,z,k}=e,c=k==='arrow'?0xe59856:k==='hex'?0xee66ff:k==='quake'?0xffaf59:glow(k),u=1-e.t/(e.len||.38),r=e.r||1;
    if(k==='storm'){
     for(let j=0;j<8;j++){
      if(u<j*.071||u>j*.071+.4)continue;
@@ -320,7 +330,7 @@ const AtlasArt=(()=>{
     if(k==='quake'||k==='ember')circle(g,[x,y+.062,z],r*u,c,0,2*PI,28,.14*(1-u));
     if(k==='ember'&&fires.length<16)fires.push(x,y+.5,z,9*(1-u));
     for(let i=0;i<32;i++){
-     const a=i*2.4,h=(i+.5)/16-1,d=r*sqrt(u)*sqrt(1-h*h),s=(k==='ember'?.33:.104)*(1-u);
+     const a=i*2.4,h=(i+.5)/16-1,d=r*sqrt(u)*sqrt(1-h*h),s=(k==='arrow'?.028:k==='ember'?.33:.104)*(1-u);
      const X=x+d*cos(a),Y=y+(k==='quake'?sin(PI*u)*.5:r*sqrt(u)*h),Z=z+d*sin(a);
      if(k==='ember')g.gem(X,Y,Z,s,1.72*s,s,i%3?0xff5120:0xffc744,2);
      else g.gem(X,Y,Z,s,(k==='ice'?4:1.5)*s,s,c,2,4);

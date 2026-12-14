@@ -37,8 +37,8 @@ const Catalog=(()=>{
  }
  function draw(dst,k,offset=0){
   const a=mesh(k),{canvas,render}=dst;
-  let yaw=(World.tools.includes(k)?.03:-.61)+offset;
-  const tilt=['wall','window','door','gate','beacon'].includes(k)?.218:World.tools.includes(k)?.14:.445;
+  let yaw=(k==='bow'||k==='arrow'?1.25:World.tools.includes(k)?.03:-.61)+offset;
+  const tilt=[...World.panels,'gate','beacon'].includes(k)?.218:World.tools.includes(k)?.14:.445;
   const look=unit([Math.sin(yaw),-tilt,Math.cos(yaw)]),right=unit(cross(look,[0,1,0])),up=cross(right,look);
   // Ajuste pela silhueta para exibir desde frutas até o Farol inteiro.
   const dot=(i,v)=>a[i]*v[0]+a[i+1]*v[1]+a[i+2]*v[2];
@@ -83,10 +83,10 @@ const Catalog=(()=>{
  const craftGroups={
   'Início':['bench','axe','pick','shovel','torch','fire'],
   'Ferramentas':['axe','pick','shovel','hammer','torch'],
-  'Armas':['sword','staff','hammer','axe'],
+  'Armas':['bow','arrow','sword','staff','hammer','axe'],
   'Construções':World.build,'Comida':['stew','jam']
  };
- const categories={'Todas':World.build,'Abrigo':['floor','wall','door','window','roof','bridge'],'Mobília':['fire','bench','chest'],'Viagem':['gate','beacon']};
+ const categories={'Todas':World.build,'Abrigo':['floor','wall','door','window','roof','bridge'],'Paredes':[...World.walls,'window'],'Portas':World.doors,'Mobília':['fire','bench','chest','lamp'],'Viagem':['gate','beacon']};
  const bagGroups={'Tudo':[],'Recursos':World.things.filter(k=>!World.foods.includes(k)),'Equipamento':World.tools,'Comida':World.foods};
  const glyph={'Início':'fire','Ferramentas':'pick','Armas':'sword','Construções':'home','Comida':'fruit','Tudo':'bag','Recursos':'wood','Equipamento':'axe'};
  const labels={'Início':'Receitas de campo','Ferramentas':'Coleta e exploração','Armas':'Combate','Construções':'Peças e estruturas','Comida':'Cozinha','Recursos':'Materiais','Equipamento':'Itens equipáveis','Tudo':'Minha mochila'};
@@ -191,7 +191,8 @@ const Catalog=(()=>{
   showModel(k);
  }
  function belt(g){
-  return build.map((k,i)=>'<div class="slot '+(k===g.part?'sel':'')+(g.sim.need(g.p,k)?' lock':'')+'"><small>'+(i===10?'J':(i+1)%10)+'</small>'+thumb(k)+'</div>').join('');
+  const start=clamp(build.indexOf(g.part)-5,0,build.length-11);
+  return build.slice(start,start+11).map((k,j)=>{const i=start+j;return '<div class="slot '+(k===g.part?'sel':'')+(g.sim.need(g.p,k)?' lock':'')+'"><small>'+(i===10?'J':i>10?'':(i+1)%10)+'</small>'+thumb(k)+'</div>'}).join('');
  }
  function choose(k){
   if(k!==game.part)game.rot=0;

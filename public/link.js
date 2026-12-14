@@ -109,7 +109,7 @@ function Link(api){
    Object.assign(g.s,{time:m.time,rain:m.rain,day:m.day});
    let view=[g.p.yaw,g.p.pitch];
    Object.assign(g.p,m.p);[g.p.yaw,g.p.pitch]=view;
-   g.other=m.owner;g.mobs=m.mobs;g.shots=m.shots||[];g.bursts=m.bursts||[];L.end=m.left?Date.now()+m.left:0;
+   g.other=m.owner;g.mobs=m.mobs;g.animals=m.animals||[];g.shots=m.shots||[];g.bursts=m.bursts||[];L.end=m.left?Date.now()+m.left:0;
    for(let [msg,fx] of m.notes||[])api.note(String(msg).slice(0,120),fx);
   }
  }
@@ -139,7 +139,7 @@ function Link(api){
    mail({end:true,ok,loot:p.loot||0,reward});depart(ok);return;
   }
   const {time,rain,day,seed,title,base,cut}=g.s;
-  const owner={charge:g.p.charge,spell:g.p.spell,casts:g.p.casts,tempered:g.p.tempered,x:g.p.x,y:g.p.y,z:g.p.z,yaw:g.p.yaw,moving:g.p.moving,walk:g.p.walk,cd:g.p.cd,tool:g.p.tool,color:g.p.color,name:g.p.name,hp:g.p.hp};
+  const owner={pull:g.p.pull,released:g.p.released,charge:g.p.charge,spell:g.p.spell,casts:g.p.casts,tempered:g.p.tempered,x:g.p.x,y:g.p.y,z:g.p.z,yaw:g.p.yaw,moving:g.p.moving,walk:g.p.walk,cd:g.p.cd,tool:g.p.tool,color:g.p.color,name:g.p.name,hp:g.p.hp};
   let map={protectedAreas:g.s.protectedAreas||[],base:{},cut:{},soil:{},bench:!!g.sim.by(p,'bench',Infinity)};
   for(const [id,pair] of Object.entries(g.s.soil||{})){
    const [x,z]=id.split(',').map(Number);
@@ -153,7 +153,7 @@ function Link(api){
   let signature=JSON.stringify(map),changed=signature!==seen||turn%27===0;
   if(signature.length>39000){api.finish(0,'Região muito grande para o modo online.');return}
   if(changed)seen=signature;
-  send({turn:++turn,time,rain,day,seed,title,owner,p,mobs:g.sim.mobs,shots:g.sim.magic.shots,bursts:g.sim.magic.bursts,notes:notes.splice(0,6),left:L.end?L.end-Date.now():0,map:changed?map:null});
+  send({turn:++turn,time,rain,day,seed,title,owner,p,mobs:g.sim.mobs,animals:g.sim.animals,shots:g.sim.magic.shots,bursts:g.sim.magic.bursts,notes:notes.splice(0,6),left:L.end?L.end-Date.now():0,map:changed?map:null});
  }
  function close(){
   if(closed)return;

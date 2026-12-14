@@ -50,6 +50,10 @@ const Motion=(()=>{
    [0,.61,-.613,-.816,-.382,-.31,-.151,0],[.267,.573,-.246,-.728,-.464,.162,-.149,-.71],
    [.363,.58,-.184,-.773,-.412,-.116,-.041,-.82],[.49,.275,-.343,-1.063,-.056,-1.015,.228,.793],
    [.56,.207,-.407,-1.008,-.054,-1.139,.357,1],[.72,.321,-.42,-.981,-.163,-.94,.256,.541],[1,.61,-.613,-.816,-.382,-.31,-.151,0]]},
+  bow:{length:.34,hit:.35,keys:[
+   [0,.39,-.26,-.849,-.281,-.11,.38,0],[.12,.22,-.077,-.91,-.08,-.17,.14,-.08],[.35,.24,-.092,-.88,-.13,-.082,.18,.16],[1,.39,-.26,-.849,-.281,-.11,.38,0]]},
+  dart:{length:.31,hit:.38,keys:[
+   [0,.571,-.611,-.814,-.218,-.42,-.069,0],[.38,.482,-.528,-.961,-.23,-.75,.041,.237],[.59,.499,-.495,-.831,-.23,-.43,.01,.1],[1,.571,-.611,-.814,-.218,-.42,-.069,0]]},
   staff:{length:.683,hit:.457,keys:[
    [0,.571,-.611,-.814,-.218,-.42,-.069,0],[.261,.658,-.51,-.654,.091,-.361,-.231,-.64],
    [.457,.112,-.284,-1.027,.134,-1.212,.352,.78],[.549,-.064,-.38,-1.05,-.024,-1.08,.543,.87],
@@ -120,8 +124,13 @@ const Motion=(()=>{
   }
  }
  function pose(m,p,t){
-  const a=m?.cycle,k=a?.tool||p.tool,track=a?.track||k,u=a?.phase||0;
+  const a=m?.cycle,k=a?.tool==='dart'?'staff':a?.tool||p.tool,track=a?.track||k,u=a?.phase||0;
   let [x,y,z,yaw,pitch,roll,turn]=sample(track,u);
+  const pull=k==='bow'?(p.pull||0):0;
+  if(k==='bow'&&a&&u<.32){const f=(p.released||0)*(1-smooth(u/.32));x-=.2*f;y+=.16*f;z-=.121*f;yaw+=.161*f;pitch+=.11*f;roll-=.23*f}
+  if(k==='bow'&&!a){
+   const f=smooth(pull);x=.39-.20*f;y=-.26+.16*f;z=-.849-.121*f;yaw=-.281+.161*f;pitch=-.11+.11*f;roll=.38-.23*f;
+  }
   const charge=p.charge&&p.tool==='staff'?clamp(p.charge/(typeof module!=='undefined'?require('./arcana'):Arcana).spells[p.spell].time):0;
   if(charge){const f=smooth(charge);x-=.162*f;y+=f*.143+.014*sin(t*12);z-=.127*f;pitch+=.132*f;roll+=.157*f}
   const stride=m?.moving??(p.moving?1:0),run=m?.run||0;
@@ -132,7 +141,8 @@ const Motion=(()=>{
   const swing=track==='food'?0:smooth(u/.4)*smooth((1-u)/.54);
   let wrist=track==='food'?[.186,.046+.622*lift,-.12-.242*lift]:
    [.338+.33*(x-.59)*push,.078+.68*(y+.59)*push+.13*lift,-.212-(.431*push+.22*turn)*lift-.204*wave*(1-lift)];
-  return {track,k,u,charge,spell:p.spell,tempered:p.tempered,step:wave*(1+.11*run),swing,time:t,stride,air:m?.air||0,swim:m?.swimming||0,turn,lift,
+  if(k==='bow')wrist=[.31,.221,-.424-.142*pull];
+  return {track,k,u,pull,loaded:(p.bag?.arrow>0||pull>0)&&!a,charge,spell:p.spell,tempered:p.tempered,step:wave*(1+.11*run),swing,time:t,stride,air:m?.air||0,swim:m?.swimming||0,turn,lift,
    wrist:a||k!=='hand'?wrist:null,angles:[yaw*.85,pitch-.135+run*.17,roll*.8],
    xyz:[x+.028*wave-(m?.sway||0),y+.012*sin(t*2.6)+stride*.02*sin(walk*2)-holster*.69-(m?.air||0)*.09-.078*run+(m?.nod||0),z-.031*wave],
    rot:[yaw+.041*wave,pitch-.11*run+sin(t*1.9)*.014-holster*.48,roll+.044*wave]

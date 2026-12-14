@@ -198,3 +198,6 @@ body:has(#sheet:not([hidden])) #toast{bottom:2vh}
 .quality button[aria-pressed=true]{background:#274d46;color:#fff0bb;border-color:#ecc07e;box-shadow:inset 0 -2px #ecc07e}
 .quality p{font-size:14px;min-height:3em;line-height:1.5;margin:10px 0;color:#c6d8d5}
 @media(min-width:871px){.runeGrid{grid-template-columns:repeat(4,minmax(0,1fr))}.runeCard b{font-size:16px}}
+
+@media(min-width:871px){.runeGrid{grid-template-columns:repeat(3,minmax(0,1fr))}.runeBook .runeCard{padding:12px 3px;gap:4px}.runeCard .sigil{height:36px;margin-bottom:2px}}
+@media(max-width:1210px){#quick{gap:4px}#quick .slot{width:min(4.85vw,56px)}#hud[data-mode=build] .slot{width:4.26vw}}

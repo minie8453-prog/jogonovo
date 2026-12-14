@@ -3,11 +3,11 @@
 function Planning(s,w,W,players,need){
  const {sin,cos,abs,min,max,round,hypot,PI}=Math;
  const {key,clamp,distance}=W,base=()=>Object.values(s.base);
- const grid=(x,z)=>key(round(x/3),round(z/3)),panel=b=>['wall','door','window'].includes(b.k);
- const pad=b=>b.k==='floor'||b.k==='bridge',loose=k=>['bench','chest','fire'].includes(k);
- const size={chest:[.714,.533],bench:[.971,.58],fire:[.782,.777],beacon:[1.16,1.16],gate:[1.61,.385],wall:[1.5,.143],window:[1.5,.17],door:[1.5,.145],shop:[1.55,1.05]};
+ const grid=(x,z)=>key(round(x/3),round(z/3)),panel=b=>W.panels.includes(b.k);
+ const pad=b=>b.k==='floor'||b.k==='bridge',loose=k=>['bench','chest','fire','lamp'].includes(k);
+ const size={lamp:[.32,.32],chest:[.714,.533],bench:[.971,.58],fire:[.782,.777],beacon:[1.16,1.16],gate:[1.61,.385],wall:[1.5,.143],window:[1.5,.17],door:[1.5,.145],shop:[1.55,1.05]};
  function footprint(b,margin=0){
-  let [a,d]=size[b.k]||(pad(b)?[1.49,1.49]:[.75,.75]);
+  let [a,d]=size[b.k]||(panel(b)?[1.5,.17]:pad(b)?[1.49,1.49]:[.75,.75]);
   let r=(b.rot||0)*PI/2;
   return {x:b.x,z:b.z,u:[cos(r),sin(r)],v:[-sin(r),cos(r)],a:a+margin,d:d+margin};
  }
@@ -76,9 +76,9 @@ function Planning(s,w,W,players,need){
   let why='',tip='',replace=null;
   if(k==='window'){
    const b=wall?.node;
-   if(b?.k==='wall')replace=b;
-   else why='Mire em uma parede de madeira pronta.';
-   const n=b?{...b,k}:{k,x,y:w.height(x,z),z,rot:0,h:2.8};
+   if(W.walls.includes(b?.k))replace=b;
+   else why='Mire em uma parede pronta.';
+   const n=b?{...b,k,...(b.k==='wall'?{}:{finish:b.k})}:{k,x,y:w.height(x,z),z,rot:0,h:2.8};
    if(!why)why=need(p,k);
    return {n,why,replace,tip:'Clique para abrir a janela'};
   }
@@ -109,7 +109,7 @@ function Planning(s,w,W,players,need){
     x+=3*dirs[face][0];z+=3*dirs[face][1];
     tip='Encaixar na borda';
    }
-  }else if(k==='wall'||k==='door'||k==='roof'){
+  }else if(W.panels.includes(k)||k==='roof'){
    if(!site){
     let f=base().filter(q=>q.k==='floor'&&max(abs(q.x-ax),abs(q.z-az))<2.04)
       .sort((a,b)=>hypot(a.x-ax,a.z-az)-hypot(b.x-ax,b.z-az))[0];
@@ -117,7 +117,7 @@ function Planning(s,w,W,players,need){
    }
   }else if(loose(k)){x=ax;z=az}
   const code=grid(x,z),foundation=s.base['g'+code],y=w.height(x,z);
-  const n={x,z,y:foundation?.y??y,k,rot,id:'b'+code,h:({floor:.14,bridge:.14,wall:2.8,door:2.8,roof:3.96,gate:3.8,beacon:7,bench:1.24,chest:1.07,fire:1})[k]};
+  const n={x,z,y:foundation?.y??y,k,rot,id:'b'+code,h:W.panels.includes(k)?2.8:({lamp:2.42,floor:.14,bridge:.14,wall:2.8,door:2.8,roof:3.96,gate:3.8,beacon:7,bench:1.24,chest:1.07,fire:1})[k]};
   if(panel(n)){
    const near=max(abs(ax-x),abs(az-z))>.61;
    const side=((near?edge(ax-x,az-z):0)+rot)%4;
@@ -125,6 +125,10 @@ function Planning(s,w,W,players,need){
    n.id='w'+key(n.x,n.z);
    if(foundation?.k!=='floor')why='Mire no piso ou em sua borda.';
    else tip='Encaixar na borda • R para trocar';
+   if(!why&&W.doors.includes(k)){
+    const angle=n.rot*PI/2,sweep={...footprint(n),x:n.x-sin(angle)*.63,z:n.z+cos(angle)*.63,a:k==='twinDoor'?1.32:.74,d:.79};
+    if(base().some(b=>!panel(b)&&!pad(b)&&b.k!=='roof'&&overlaps(sweep,footprint(b))))why='Deixe espaço para abrir a porta.';
+   }
   }else if(k==='roof'){
    n.id='r'+code;
    if(foundation?.k!=='floor')why='O telhado precisa de piso.';
@@ -169,9 +173,9 @@ function Planning(s,w,W,players,need){
     if(b.k==='roof'||pad(b)||b.y+b.h<n.y-.23||b.y>n.y+n.h+.1)continue;
     if((pad(n)||panel(n))&&panel(b))continue;
     if(overlaps(box,footprint(b))){why=panel(b)?'Deixe espaço entre o objeto e a parede.':'Outro objeto ocupa este lugar.';break}
-    if(b.k==='door'){
+    if(W.doors.includes(b.k)&&!panel(n)&&!pad(n)){
      const a=b.rot*PI/2,arc={...b,x:b.x-sin(a)*.63,z:b.z+cos(a)*.63};
-     if(nearBox(box,arc.x,arc.z,.87)){why='Deixe espaço para abrir a porta.';break}
+     if(b.k==='twinDoor'?overlaps({...arc,...footprint(arc),a:1.32,d:.79},box):nearBox(box,arc.x,arc.z,.87)){why='Deixe espaço para abrir a porta.';break}
     }
    }
    w.near(n.x,n.z,3.95,o=>{

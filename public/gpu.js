@@ -26,35 +26,18 @@ void main(){
  float d=dot(delta,look);
  gl_Position=pass>0.?vec4(S,1.):vec4(dot(delta,right)*focal.x,dot(delta,up)*focal.y,d*1.00055-.085,d);
 }`;
-const fs=`
-precision highp float;
-varying vec3 P,N,C,S;
-varying float M;
-uniform vec3 eye,sun,light,horizon;
-uniform float pass,time,dist,day,dusk,rain,lit,shafts;
-uniform vec3 center;
-uniform sampler2D shade;
-uniform vec4 fires[4];
-float rand2(vec2 p){
+const air=`float rand2(vec2 p){
  vec3 a=fract(p.xyx*.1031);a+=dot(a,a.yzx+33.33);return fract((a.x+a.y)*a.z);
-}
-float fieldNoise(vec2 p){
- vec2 i=floor(p),r=fract(p);r=r*r*(3.-2.*r);
- return mix(mix(rand2(i),rand2(i+vec2(1.,0.)),r.x),mix(rand2(i+vec2(0.,1.)),rand2(i+1.),r.x),r.y);
-}
-float shadow(vec2 p){
- vec2 c=texture2D(shade,p).rg;
- return step(S.z*.5+.497,c.x+c.y/255.);
 }
 // Integra a luz na névoa entre a câmera e o primeiro objeto. A copa das
 // árvores, os edifícios e o relevo interrompem os feixes no mapa de sombras.
 vec3 scattering(vec3 dir,float ds){
- float phase=pow(max(0.,dot(dir,sun)),4.);
+ float forward=pow(clamp(dot(dir,sun),0.,1.),5.);
  float path=min(ds,21.);
  vec3 axis=normalize(cross(vec3(0.,1.,0.),sun)),other=cross(sun,axis);
  vec3 v=eye-center;
  vec3 first=vec3(dot(v,axis),dot(v,other),-.45*dot(v,sun))/23.;
- vec3 delta=(S-first)*(path/ds);
+ vec3 delta=vec3(dot(dir,axis),dot(dir,other),-.45*dot(dir,sun))*path/23.;
  float jitter=.24+.52*rand2(gl_FragCoord.xy);
  float air=0.;
  for(int i=0;i<11;i++){
@@ -67,11 +50,38 @@ vec3 scattering(vec3 dir,float ds){
   float mist=1.-smoothstep(1.,10.,v.y+dir.y*path*t);
   air+=open*(.32+.68*mist);
  }
- float scatter=(.019+.19*phase)*(1.-.79*rain)*path*.069*air/shafts;
- return scatter*mix(vec3(.44,.68,1.),mix(vec3(1.,.901,.575),vec3(1.,.624,.251),dusk),day);
+ float scatter=(.017+.472*forward)*(1.-.79*rain)*min(1.13,path*.116)*air/shafts*(.64+.36*phase);
+ return scatter*mix(vec3(.44,.68,1.),mix(vec3(1.,.901,.575),vec3(1.,.624,.251),dusk),phase);
+}
+`;
+const fs=`
+precision highp float;
+varying vec3 P,N,C,S;
+varying float M;
+uniform vec3 eye,sun,light,horizon;
+uniform float pass,time,dist,day,dusk,phase,rain,lit,shafts;
+uniform vec3 center;
+uniform sampler2D shade;
+uniform vec4 fires[4];
+${air}
+float fieldNoise(vec2 p){
+ vec2 i=floor(p),r=fract(p);r=r*r*(3.-2.*r);
+ return mix(mix(rand2(i),rand2(i+vec2(1.,0.)),r.x),mix(rand2(i+vec2(0.,1.)),rand2(i+1.),r.x),r.y);
+}
+float shadow(vec2 p){
+ vec2 c=texture2D(shade,p).rg;
+ return step(S.z*.5+.497,c.x+c.y/255.);
 }
 void main(){
  if(pass>0.){
+  // As folhas formam pequenas clareiras na projeção da luz. A máscara é
+  // ancorada no mundo e todas as camadas da copa compartilham as frestas.
+  if(M>9.5&&M<11.5){
+   vec3 U=normalize(cross(vec3(0.,1.,0.),sun)),V=cross(sun,U);
+   vec2 canopy=vec2(dot(P,U),dot(P,V));
+   float holes=fieldNoise(canopy*1.19+vec2(.042,.013)*time);
+   if(holes*.77+fieldNoise(canopy*3.95)*.23>.658)discard;
+  }
   float d=gl_FragCoord.z*255.;
   gl_FragColor=vec4(floor(d)/255.,fract(d),0.,1.);return;
  }
@@ -114,7 +124,7 @@ void main(){
   sh*=1.-.258*smoothstep(.46,.77,cover);
  }
  vec3 ambient=mix(vec3(.19,.258,.492),vec3(.531,.642,.764),day)*(.865+n.y*.119);
- vec3 rgb=base*(ambient+light*(.09+max(0.,dot(n,sun))*.785)*sh);
+ vec3 rgb=base*(ambient+light*(.09+max(0.,dot(n,sun))*.683)*sh);
  if(material==2.)rgb=C*1.16;
  if(material==7.||material==9.){
   vec3 view=normalize(v);
@@ -123,16 +133,30 @@ void main(){
   if(material==9.)rgb+=vec3(.93,.89,.79)*pow(max(0.,dot(n,normalize(view+sun))),23.)*.51;
  }
  if(water)rgb+=vec3(1.,.911,.726)*shine*(1.-rain*.86)*(.31+day*.69);
- if((material==8.||material==14.)&&ds<36.){
+ if((material==8.||material==14.||material>=16.)&&ds<36.){
   vec2 uv=P.xz+P.y*vec2(.312,.402);
   if(material==14.&&abs(n.y)<.78)uv=vec2(abs(n.x)>abs(n.z)?P.z:P.x,P.y);
   float l=fieldNoise(uv*2.06),m=fieldNoise(uv*7.03+l),grain=fieldNoise(uv*29.+.7*m);
   float tufts=fieldNoise(uv*vec2(33.,11.)+l*2.6);
   float w=smoothstep(.32,.65,m*.673+l*.327);
   float blendDist=1.-smoothstep(9.,36.,ds);
-  vec3 field=mix(vec3(.68,.728,.69),vec3(1.145,1.08,.943),w);
+  vec3 field=mix(vec3(.68,.728,.69),vec3(1.085,1.041,.962),w);
+  // Húmus, musgo, granito, areia e turfa. Escalas em metros, sem costura entre regiões.
+  if(material==17.||material==20.){
+   float moss=fieldNoise(uv*.82+vec2(m*.35,grain*.18));
+   vec3 under=mix(vec3(.813,.643,.528),vec3(.987,1.113,.904),smoothstep(.31,.63,moss));
+   field*=under;
+   float leaf=smoothstep(.715,.802,tufts*.61+m*.39)*(1.-smoothstep(.49,.72,moss));
+   field=mix(field,material==17.?vec3(1.96,1.11,.536):vec3(.52,.773,.65),leaf);
+  }else if(material==18.||material==21.){
+   float fault=abs(fieldNoise(uv*1.22+.131*m)-.372);
+   field*=.658+.37*smoothstep(.0,.059,fault)+.22*smoothstep(.64,.8,grain);
+  }else if(material==19.){
+   float dune=sin(uv.x*11.+uv.y*19.+4.*l);
+   field=vec3(.876+.079*dune+.211*m);
+  }else if(material==16.)field*=vec3(.974,.987,.921)+.123*smoothstep(.5,.9,l);
   if(material==14.)field=mix(vec3(.763,.711,.662),vec3(1.19,1.099,1.047),m);
-  rgb*=mix(vec3(1.),field*(.851+grain*.231+tufts*.113),blendDist*.821);
+  rgb*=mix(vec3(1.),field*(.827+grain*.214+tufts*.097),blendDist*.821);
   rgb+=vec3(.12,.11,.073)*smoothstep(.79,.88,tufts*.43+grain*.57)*blendDist;
   rgb*=1.-rain*.24;
   rgb+=horizon*.157*rain*smoothstep(.486,.93,l*m*1.54)*pow(1.-abs(dot(n,normalize(v))),2.);
@@ -163,7 +187,7 @@ void main(){
   rgb+=(l.w>0.?vec3(1.,.47,.112):vec3(.069,.75,1.))*(base+.14)*abs(l.w)/(2.8+dot(d,d)*1.42);
  }
  float fog=smoothstep(.354,1.,ds/dist);
- fog+=smoothstep(5.,dist*.82,ds)*(.031+rain*.111);
+ fog+=smoothstep(5.,dist*.82,ds)*(.044+rain*.111+.073*(1.-smoothstep(0.,5.,P.y-center.y)));
  if(material!=2.)rgb=mix(rgb,vec3(dot(rgb,vec3(.299,.587,.114))),-.061);
  rgb=rgb*(1.048-.147*rain)+vec3(.008,.014,.021);
  rgb=mix(rgb,horizon,min(1.,fog*(1.+.42*rain)));
@@ -176,34 +200,56 @@ varying vec2 uv;
 uniform vec3 sun,up,right,look,horizon;
 uniform vec2 focal;
 uniform float time,day,dusk,rain;
-float hash(vec2 p){
- vec3 a=fract(p.xyx*.1031);a+=dot(a,a.yzx+33.33);return fract((a.x+a.y)*a.z);
-}
+uniform vec3 eye,center;
+uniform sampler2D shade;
+uniform float shafts,lit,phase;
+${air}
 float noise(vec2 p){
  vec2 i=floor(p),u=fract(p);u=u*u*(3.-2.*u);
- return mix(mix(hash(i),hash(i+vec2(1,0)),u.x),mix(hash(i+vec2(0,1)),hash(i+1.),u.x),u.y);
+ return mix(mix(rand2(i),rand2(i+vec2(1,0)),u.x),mix(rand2(i+vec2(0,1)),rand2(i+1.),u.x),u.y);
+}
+// Duas camadas de vapor, com a espessura estimada no sentido da luz.
+float cloud(vec2 q){
+ vec2 w=q+noise(.7*q)*.66;
+ return .51*noise(w)+.263*noise(w*2.21)+.142*noise(w*4.81)+.061*noise(w*10.6)+.024*noise(w*24.);
 }
 void main(){
  vec3 ray=normalize(look+up*uv.y/focal.y+right*uv.x/focal.x);
- float h=max(.001,ray.y),s=max(0.,dot(ray,sun));
- vec3 zen=mix(vec3(.024,.042,.14),vec3(.104,.519,.902),day);
- zen=mix(zen,vec3(.29,.24,.51),dusk*.78);
- vec3 col=mix(horizon,zen,smoothstep(0.,.83,pow(h,.725)));
- vec2 p=ray.xz/(h+.02);
- col+=step(.998,hash(floor(p*65.)))*(1.-day)*smoothstep(.05,.6,h)*.83;
- col+=vec3(1.,.52,.17)*(.58*pow(s,14.)+1.1*pow(s,122.))*(1.-rain)*day;
- col+=vec3(.21,.45,1.)*(.28*pow(s,19.)+.55*pow(s,165.))*(1.-day)*(1.-rain);
- col+=mix(vec3(.8,.94,1.),vec3(1.,.94,.55),day)*smoothstep(.9968,.9972,s);
- vec2 q=p*1.36+time*.009;
- float c=noise(q)*.502+noise(q*2.5)*.259+noise(q*6.)*.161+noise(q*14.)*.078;
- c+=rain*.23;
- col+=vec3(.094,.065,.036)*pow(s,4.)*day;
- vec3 cloud=mix(vec3(.158,.19,.32),mix(vec3(.99,.99,1.),vec3(1.,.72,.54),dusk),day);
- cloud*=vec3(.868,.881,.933)+.213*smoothstep(.455,.663,c);
- col=mix(col,cloud,smoothstep(.465,.662,c)*.841*smoothstep(.035,.28,h));
+ float h=max(.001,ray.y),s=clamp(dot(ray,sun),0.,1.);
+ vec3 zen=mix(vec3(.022,.038,.124),vec3(.046,.394,.772),day);
+ zen=mix(zen,vec3(.205,.151,.432),dusk*.77);
+ vec3 col=mix(horizon,zen,smoothstep(0.,.92,pow(h,.686)));
+ vec2 p=ray.xz/(h+.143);
+ vec3 warm=mix(vec3(1.,.855,.53),vec3(1.,.463,.195),dusk);
+ vec3 glow=mix(vec3(.39,.653,1.),warm,phase);
+ float disc=1.-smoothstep(.060,.063,length(ray-sun));
+ vec2 star=ray.xz/(1.+h)*204.;
+ float seed=rand2(floor(star));
+ float dotStar=1.-smoothstep(.006,.154,length(fract(star)-.5));
+ col+=step(.983,seed)*dotStar*(1.-day)*smoothstep(.035,.43,h)*(.7+.27*sin(813.*seed+time*1.76));
+ col+=glow*(.128*pow(s,9.)+.236*pow(s,65.)+.41*pow(s,360.))*(1.-rain)*(.53+.47*phase);
+ float maria=noise(ray.xz*61.+ray.y*33.);
+ vec3 disk=mix(vec3(.73,.855,1.)*(.78+.36*maria),vec3(1.,1.,.873),phase);
+ col=mix(col,disk,disc);
+ vec2 wind=vec2(-.012,.0043)*time;
+ vec2 q=p*1.68+wind+eye.xz*.0024;
+ float c=cloud(q)+rain*.208;
+ float veil=smoothstep(.49,.79,noise(p*vec2(1.46,6.)+wind*1.62)+.17*noise(p*14.));
+ col+=vec3(.125,.105,.101)*veil*day*smoothstep(.04,.46,h)*(1.-rain);
+ if(c>.46&&h>.012){
+  float litEdge=clamp(.42+(c-cloud(q+sun.xz*.257+vec2(-.042,.045))-rain*.208)*3.7,0.,1.);
+  float alpha=smoothstep(.46,.603,c)*smoothstep(.012,.173,h);
+  vec3 shadeColor=mix(vec3(.102,.138,.264),mix(vec3(.567,.719,.866),vec3(.568,.335,.539),dusk),day);
+  vec3 bright=mix(vec3(.267,.316,.495),mix(vec3(1.,.994,.946),vec3(1.,.705,.536),dusk),day);
+  vec3 vapor=mix(shadeColor,bright,clamp(.12+.79*litEdge+(.68-c)*.95,0.,1.));
+  vapor+=glow*(.64*pow(s,11.)+.15*dusk)*(1.-smoothstep(.516,.69,c))*(1.-rain);
+  col=mix(col,vapor,alpha*(.905-.63*pow(s,511.)));
+ }
  col=mix(col,vec3(.32,.413,.53)*(.4+.6*day),rain*.66);
+ if(shafts>.5&&lit>.5&&s>.46)col+=scattering(ray,21.)*.39;
  gl_FragColor=vec4(col,1.);
-}`;
+}
+`;
 function create(canvas){
  let gl;try{gl=canvas.getContext('webgl',{alpha:false,antialias:true,preserveDrawingBuffer:false})}catch{gl=null}
  if(!gl)return Soft3D(canvas);

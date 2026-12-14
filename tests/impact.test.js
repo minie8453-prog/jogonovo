@@ -13,7 +13,7 @@ function match(k='energy'){
   sim.mobs.push(m);return m;
  }
  const wait=(n,channel=false)=>{for(let i=0;i<n;i++)sim.tick(.025,{channel})};
- const cast=()=>wait(Math.round(A.spells[k].time*40),true);
+ const cast=()=>wait(Math.max(1,Math.round(A.spells[k].time*40)),true);
  return {s,p,w,sim,mob,wait,cast,notes};
 }
 test('Tempestade só aos 5 s, área de 5 m e recarga individual persistente de 30 s',()=>{
@@ -115,7 +115,7 @@ test('Corte horizontal local respeita a mira, o teto, as bordas e a restauraçã
  const mesh=new Art.Mesh();w.shell(0,-2,tri=>mesh.tri(...tri,0xff6622));
  assert.ok(mesh.size>3000&&mesh.a.every(Number.isFinite));
 });
-test('As oito magias têm áudio, formas de carga e efeitos finitos, inclusive ao usar o cajado em rede',()=>{
+test('As nove magias têm áudio, formas de carga e efeitos finitos, inclusive ao usar o cajado em rede',()=>{
  const sounds=new Set();
  for(const k of Object.keys(A.spells)){
   const {p,w,sim,mob,cast,wait,notes}=match(k),mesh=new Art.Mesh();
@@ -127,5 +127,5 @@ test('As oito magias têm áudio, formas de carga e efeitos finitos, inclusive a
   Atlas.beast(mesh,m,p,1);
   assert.ok(mesh.a.length>900&&mesh.a.every(Number.isFinite),k);
  }
- assert.equal(sounds.size,8);assert.ok(!sounds.has(undefined));
+ assert.equal(sounds.size,9);assert.ok(!sounds.has(undefined));
 });

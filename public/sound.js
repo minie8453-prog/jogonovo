@@ -40,6 +40,11 @@ function ForestSound(){
    return;
   }
   switch(name){
+   case 'cast-dart':tone(1540,387,.192,.088,0,'triangle');tone(2041,673,.106,.047,.034);return;
+   case 'hinges':tone(183,368,.27,.061,0,'triangle');wash(370,97,.17,.44,.245);return;
+   case 'draw':tone(153,456,.447,.046,0,'triangle');wash(1540,670,.386,.08);return;
+   case 'loose':tone(380,91,.271,.17,0,'triangle');wash(4304,500,.227,.29);return;
+   case 'thud':tone(198,64,.166,.131);wash(866,144,.152,.26);return;
    case 'cast-energy':tone(926,146,.44,.151,0,'triangle');tone(1390,508,.34,.086,.033);return;
    case 'cast-storm':
     wash(7300,180,.45,.67);wash(685,81,1.7,.91,.14);

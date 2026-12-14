@@ -33,7 +33,7 @@ function Soft3D(canvas,transparent=false){
   const [ex,ey,ez]=eye,[rx,,rz]=right,[ux,uy,uz]=up,[vx,vy,vz]=look,[lx,ly,lz]=sun;
   const [hr,hg,hb]=horizon;
   let sunZ=vx*lx+vy*ly+vz*lz,sunX=hw+fx*(lx*rx+lz*rz)/sunZ,sunY=hh-fy*(lx*ux+ly*uy+lz*uz)/sunZ;
-  const radius=fy*.086;
+  const radius=fy*.061;
   const lobby=e.dist===94;
   const reuse=!transparent&&((lobby&&cached?.lobby)||(!lobby&&!cached?.lobby&&cached&&time-cached.time>=0&&time-cached.time<.166&&
     cached.key===eye.join()+look.join()&&cached.buffers.length===buffers.length&&
@@ -43,22 +43,27 @@ function Soft3D(canvas,transparent=false){
    let a=sqrt(min(1,max(0,vy+(hh-j)*uy/fy)));
    let r=hr+(day*.11+.04+dusk*.13-hr)*a,g=hg+(.051+.503*day-dusk*.268-hg)*a,b=hb+(.158+.72*day-dusk*.27-hb)*a;
    pixels.fill(pack(r,g,b),j*width,(j+1)*width);
-   if(a>.2){
-    let slope=1/(a*a+.06);
-    for(let x=0;x<width;x+=3){
-     let u=slope*((x-hw)/fx*.79+rx*.93)+time*.012,l=slope*2.1;
-     let w=sin(u*4.1+l)*.33+cos(u*7.74-l*1.48)*.174+sin(u*13.1+l*3.4)*.104+cos(l*4.73+sin(u*3)+1.1)*.163;
-     const weight=min(.86,max(0,(w-.12+rain*.388)*2.982))*min(1,(a-.2)*4);
+   if(a>.1){
+    const y=(hh-j)/fy,slope=1/(a*a+.143),drift=time*.29;
+    for(let x=0;x<width;x+=2){
+     let u=slope*((x-hw)/fx*rx+y*ux+vx)*31-drift,l=slope*((x-hw)/fx*rz+y*uz+vz)*31+drift*.46;
+     let i=floor(u),k=floor(l),ix=(i+1)&255,iz=((k+1)&255)<<8;
+     const dx=u-i,dz=l-k;
+     i&=255;k=(k&255)<<8;
+     const w=(texture[k+i]*(1-dx)+texture[k+ix]*dx)*(1-dz)+(texture[iz+i]*(1-dx)+texture[iz+ix]*dx)*dz;
+     const weight=min(.93,max(0,(w+.006+rain*.023)*38))*min(1,(a-.12)*4);
      if(weight>0){
-      const glow=.164+.773*day-rain*.404;
-      pixels.fill(pack(r+weight*(glow-r),g+weight*(glow*.981-g),b+weight*(glow*.959-b)),j*width+x,j*width+min(width,x+3));
+      const glow=(.149+.727*day)*(1-rain*.32)+min(.122,w*3.12);
+      const color=pack(r+weight*(glow-r),g+weight*(glow*(.989-.246*dusk)-g),b+weight*(glow*(1.046-.355*dusk)+.102*(1-day)-b));
+      pixels[j*width+x]=color;if(x+1<width)pixels[j*width+x+1]=color;
      }
     }
    }
-   if(sunZ>.25&&abs(sunY-j)<radius*5){
-    for(let x=max(0,floor(sunX-radius*5)),end=min(width,ceil(sunX+radius*5));x<end;x++){
-     let d=((j-sunY)**2+(x-sunX)**2)/(radius*radius),amount=(1-rain)*(d<=1?2.1:max(0,1/(d+.1)-.04));
-     pixels[j*width+x]=pack(r+amount,g+.67*amount,b+.317*amount);
+   if(sunZ>.25&&abs(sunY-j)<radius*6){
+    for(let x=max(0,floor(sunX-radius*6)),end=min(width,ceil(sunX+radius*6));x<end;x++){
+     const d=((j-sunY)**2+(x-sunX)**2)/(radius*radius),amount=(1-rain)*(d<=1?1.24:max(0,.87/(d+.63)-.023));
+     let col=pixels[j*width+x],warm=e.phase??day;
+     pixels[j*width+x]=pack((col&255)/255+amount*(.46+warm*.54),((col>>8)&255)/255+.68*amount,((col>>16)&255)/255+amount*(1-.67*warm));
     }
    }
   }
@@ -72,6 +77,7 @@ function Soft3D(canvas,transparent=false){
   const nx=new Float64Array(6),ny=new Float64Array(6),nz=new Float64Array(6);
   // Cores dos cantos e profundidade do rio também passam pelo recorte de câmera.
   const attrs=new Float64Array(18),clipped=new Float64Array(18);
+  let surface=0;
   function triangle(x1,y1,z1,x2,y2,z2,x3,y3,z3,color,mode,field=attrs,m=3,n=6){
    z1=1/z1;z2=1/z2;z3=1/z3;
    x1=hw+x1*z1*fx;y1=hh-y1*z1*fy;
@@ -111,7 +117,11 @@ function Soft3D(canvas,transparent=false){
         const u=ex+((x-hw)/fx*rx+(hh-j)/fy*ux+vx)*D;
         const v=ez+((x-hw)/fx*rz+(hh-j)/fy*uz+vz)*D;
         const grain=texture?.[(floor(u*62)&255)+((floor(v*62)&255)<<8)]||0;
-        grit=(grain+((x*19+j*43+x*j%17&7)-3.5)*.0056)*min(1,(27-D)*.085);
+        const patch=texture?.[(floor(u*14)&255)+((floor(v*14)&255)<<8)]||0;
+        if(surface===19)grit=.027*sin(u*11+v*19+patch*66);
+        else if(surface===18||surface===21)grit=abs(patch+grain*.28)<.003?-.069:grain*.44;
+        else grit=patch*(surface===17||surface===20?1.48:.73);
+        grit=(grit+grain+((x*19+j*43+x*j%17&7)-3.5)*.004)*min(1,(27-D)*.085)*strength;
        }
        pixels[idx]=pack(r0+(ra*a+rb*b)*D+grit,g0+(ga*a+gb*b)*D+grit,b0+(ba*a+bb*b)*D+grit*.79);
       }else if((mode===14||mode===12||mode===15||mode===10||mode===11)&&d>.069){
@@ -132,7 +142,7 @@ function Soft3D(canvas,transparent=false){
   const ambientR=.23+day*.41,ambientG=.31+day*.401,ambientB=.53+day*.271;
   function batch(arr){
    for(let i=0;i<arr.length;i+=30){
-    let mode=arr[i+9];
+    let mode=arr[i+9];surface=mode;if(mode>=16)mode=8;
     let x=arr[i]-ex,y=arr[i+1]-ey,z=arr[i+2]-ez;
     let u=arr[i+10]-ex,v=arr[i+11]-ey,w=arr[i+12]-ez;
     let j=arr[i+20]-ex,k=arr[i+21]-ey,l=arr[i+22]-ez;
@@ -212,6 +222,26 @@ function Soft3D(canvas,transparent=false){
    }
   }
   batch(actors);
+  // Versão econômica dos feixes. A profundidade já rasterizada recorta os raios.
+  if(!transparent&&!lobby&&sunZ>.55&&rain<.93){
+   const warm=e.phase??day,scale=(1-rain)*(.56+.44*day)*.138;
+   for(let y=0;y<height;y+=2)for(let x=0;x<width;x+=2){
+    let dx=sunX-x,dy=sunY-y,d2=(dx*dx+dy*dy)/(fy*fy);
+    if(d2>1.21||depth[y*width+x]>.46)continue;
+    let air=0;
+    for(let t=.036;t<.98;t+=.1){
+     const i=floor(x+t*dx),j=floor(y+t*dy);
+     if(i<0||j<0||i>=width||j>=height)break;
+     if(!depth[j*width+i])air+=.1;
+    }
+    const amount=air*scale*(1-min(1,d2/1.21))/(1+2.86*d2);
+    if(amount<.003)continue;
+    for(let j=y;j<=y+1&&j<height;j++)for(let i=x;i<=x+1&&i<width;i++){
+     const k=j*width+i,c=pixels[k];
+     pixels[k]=pack((c&255)/255+amount*(.52+.48*warm),((c>>8)&255)/255+.816*amount,((c>>16)&255)/255+(1-.48*warm)*amount);
+    }
+   }
+  }
   if(hand.length){depth.fill(0);batch(hand)}
   ctx.putImageData(frame,0,0);
  }
