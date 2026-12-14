@@ -131,7 +131,10 @@ function Soft3D(canvas,transparent=false){
        let grain=(Math.imul(seed^(seed>>>11),1103515245)>>>27)&7;
        if(mode===12)grain=(U+floor(j/23)+floor(V*.29))&7;
        let amt=grain*2+q;
-       pixels[idx]=amt<=5?color-0x050708:amt>=16?color+0x060809:amt<=9?color-0x020304:color;
+       // Saturar cada canal antes de empacotar. Subtrair da cor empacotada
+       // fazia as sombras profundas virarem pontos vermelhos à noite.
+       const delta=amt<=5?-8:amt>=16?9:amt<=9?-4:0;
+       pixels[idx]=!delta?color:pack(((color&255)+delta)/255,(((color>>8)&255)+delta*.88)/255,(((color>>16)&255)+delta*.64)/255);
       }else pixels[idx]=color;
      }
     }

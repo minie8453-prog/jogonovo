@@ -76,3 +76,15 @@ test('O passo do monstro segue a distância e congela com a criatura',()=>{
  tick(8);assert.ok(m.stride>0&&m.walk>0);const a=m.stride;
  m.frost=3;tick(20);assert.equal(m.stride,a);
 });
+test('Folhas escuras no modo de compatibilidade preservam os canais de cor à noite',()=>{
+ const soft=require('../public/cpu');let pixels;
+ const gpu=soft({width:96,height:64,getContext:()=>({
+  createImageData:(width,height)=>({width,height,data:new Uint8ClampedArray(width*height*4)}),
+  putImageData:f=>pixels=f.data
+ })});
+ const g=new Art.Mesh();
+ g.quad([-3,-3,-1],[3,-3,-1],[3,3,-1],[-3,3,-1],0x010101,10);
+ const e={eye:[0,0,0],look:[0,0,-1],right:[1,0,0],up:[0,1,0],sun:[1,0,0],horizon:[0,0,0],light:[0,0,0],day:0,dusk:0,time:1,fires:[],rain:0,dist:40,focal:[1,1]};
+ gpu.render(e,[],g.a,[]);
+ assert.ok(pixels.every((value,i)=>i%4===3?value===255:value<13));
+});
