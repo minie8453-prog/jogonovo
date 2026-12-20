@@ -31,7 +31,7 @@ function Soft3D(canvas,transparent=false){
   const {eye,look,right,up,focal,sun,horizon,light,day,dusk,time,fires,rain}=e;
   const hw=width*.5,hh=height*.5,fx=focal[0]*hw,fy=focal[1]*hh;
   const [ex,ey,ez]=eye,[rx,,rz]=right,[ux,uy,uz]=up,[vx,vy,vz]=look,[lx,ly,lz]=sun;
-  const [hr,hg,hb]=horizon;
+  const [hr,hg,hb]=horizon.map((v,i)=>v*.5+(e.veil||horizon)[i]*.5);
   let sunZ=vx*lx+vy*ly+vz*lz,sunX=hw+fx*(lx*rx+lz*rz)/sunZ,sunY=hh-fy*(lx*ux+ly*uy+lz*uz)/sunZ;
   const radius=fy*.061;
   const lobby=e.dist===94;
@@ -181,7 +181,7 @@ function Soft3D(canvas,transparent=false){
      }
      red+=rim+R*.076*day;green+=rim*.66+G*.047*day;blue+=rim*.41;
     }
-    let fog=(mode===1||mode===4||mode===13)?0:max(0,min(1,(sqrt(X*X+Y*Y+Z*Z)/e.dist-.35)*1.54));
+    let fog=(mode===1||mode===4||mode===13)?0:max(0,min(1,(sqrt(X*X+Y*Y+Z*Z)/e.dist-.19)*1.24));
     fog=min(1,fog*fog*(3-2*fog)*(1+rain*.42));
     let color=pack(red+(hr-red)*fog,green+(hg-green)*fog,blue+(hb-blue)*fog);
     if(mode===8){
@@ -190,7 +190,7 @@ function Soft3D(canvas,transparent=false){
       const at=i+10*q;
       const dx=arr[at]-ex,dy=arr[at+1]-ey,dz=arr[at+2]-ez;
       const dist=sqrt(dx*dx+dy*dy+dz*dz);
-      let f=max(0,min(1,(dist/e.dist-.255)*1.36));
+      let f=max(0,min(1,(dist/e.dist-.19)*1.24));
       f=min(1,f*f*(3-2*f)*(1+.42*rain)+min(1,dist/e.dist)*rain*.14);
       attrs[3*q]=r*arr[at+6]*(1-f)+hr*f;
       attrs[3*q+1]=g*arr[at+7]*(1-f)+hg*f;

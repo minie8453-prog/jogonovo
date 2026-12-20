@@ -155,6 +155,9 @@ test('Opções mantém o nível gráfico, o livro detalha recarga e a barra most
 test('Atlas marca destino, HUD acompanha e menus apresentam coberturas, equipamentos e níveis de magia',()=>{
  const {run,el}=browser();
  run("atlas()");assert.match(el('panel').innerHTML,/Bosque das Alturas/);
+ assert.match(el('panel').innerHTML,/Caderno de caça/);
+ assert.match(el('panel').innerHTML,/Eco da gruta/);
+ assert.doesNotMatch(el('panel').innerHTML,/undefined/);
  run("action('track:grove');hud(game)");assert.match(el('objective').innerHTML,/Umbra/);
  run("book(true);action('filter:Telhados')");assert.match(el('panel').innerHTML,/Canto em L/);
  run("action('category:Forja')");assert.match(el('panel').innerHTML,/Barra de ferro/);

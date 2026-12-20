@@ -2,11 +2,10 @@
 const Expedition=(()=>{
  const paths={
   sea:'Procure coral na areia e pérolas com o caranguejo da ilha central.',
-  grove:'Umbra guarda o selo das raízes. Saia do círculo antes do salto.',
-  snow:'Desvie dos estilhaços de Neval e conquiste o coração de gelo.',
+  grove:'Umbra guarda o selo das raízes. Procure a clareira entre os cedros antigos.',
+  snow:'Encontre Neval no pinhal e conquiste o coração de gelo.',
   cave:'Entre pelo sul, 22 m além do centro. O Vigia protege o núcleo da gruta.'
  };
- const tags={watch:'À espreita',crouch:'Saia do círculo',leap:'Salto',evade:'Esquiva',howl:'Raízes',blizzard:'Estilhaços',slam:'Pule a onda',throw:'Desvie das rochas'};
  function bearing(p,q){
   return ['N','NE','L','SE','S','SO','O','NO'][(8+round(atan2(q.x-p.x,p.z-q.z)*4/PI))%8];
  }
@@ -25,13 +24,19 @@ const Expedition=(()=>{
     const done=q.k?s.victories[q.kind]:s.discovered.sea;
     const active=game.track?.id===q.id;
     return '<div class="destination"><div><b>'+(done?'✓ ':'')+Voyage.biomes[q.kind]+'</b><small>'+bearing(p,q)+' &nbsp; '+round(distance(p,q))+' m &nbsp; · &nbsp; X '+q.x+' &nbsp; Z '+q.z+'</small><small>'+paths[q.kind]+'</small></div>'+btn('track:'+(active?'':q.kind),active?'Retirar':'Marcar','','')+'</div>';
-   }).join('')+'</div>';
+   }).join('')+'</div>'+ledger(p,s.day);
+ }
+ function ledger(p,day){
+  const stats=Hunts.progress(p,day);
+  const done=Hunts.trials.filter(([k,,,n])=>stats[k]>=n).length;
+  return '<div class="journey trials"><div class="eyebrow">Desafios pessoais &nbsp; · &nbsp; '+done+' / '+Hunts.trials.length+'</div><h3>Caderno de caça</h3><p>'+(p.raid?'Desafios pausados durante a invasão.':game.away?'Volte pelo Tear para somar os feitos e receber as recompensas no seu mundo.':'As recompensas vão direto para a mochila. O progresso fica salvo com o personagem.')+'</p>'+
+   Hunts.trials.map(([k,title,desc,n,xp,item,amt])=>'<div class="destination"><div><b>'+title+'</b><small>'+desc+'</small><small>'+xp+' XP &nbsp; · &nbsp; '+amt+' × '+names[item]+'</small></div><b>'+(stats[k]>=n?'✓':stats[k]+' / '+n)+'</b></div>').join('')+'</div>';
  }
  function hud(g){
   const p=g.p,m=g.mobs.find(m=>m.den&&m.hp>0&&distance(p,m)<32),b=m&&Arcana.beasts[m.type];
   const voice=link?.voice?.label;
   set('voiceStatus',voice?esc(voice)+' &nbsp; • &nbsp; T para desligar':link?.connected?'T · Voz por proximidade':'');
-  set('boss',b?'<div class="row"><b>'+b.name+'</b><small>'+esc(tags[m.mode]||'')+'</small></div><i><span style="width:'+clamp(100*m.hp/b.hp,0,100)+'%"></span></i><small>'+Math.ceil(m.hp)+' / '+b.hp+'</small>':'');
+  set('boss',b?'<div class="row"><b>'+b.name+'</b></div><i><span style="width:'+clamp(100*m.hp/b.hp,0,100)+'%"></span></i><small>'+Math.ceil(m.hp)+' / '+b.hp+'</small>':'');
  }
  function gear(){
   return '<h3>Caderno de receitas</h3><p>Construa a bancada, a forja e a mesa em B • Oficina. Fique perto da forja para fundir barras. Com a mesa, abra G para gravar magias de níveis II e III. Confira a expedição no atlas com M.</p>'+

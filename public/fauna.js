@@ -9,8 +9,7 @@ const Fauna=(()=>{
   if(m.type===15)return legend.ray(g,m,p);
   if(m.type===11)return legend.crab(g,m,p);
   if(m.type===12||m.type===13)return legend.wolf(g,m,p);
-  const giant=m.type===14;
-  if(giant)m={...m,type:8,wind:['slam','throw'].includes(m.mode)?1.1*max(.001,1-m.u):0,throwing:m.mode==='throw',recover:m.mode==='watch'?.46*(1-m.u):0};
+  if(m.type===14)return legend.guardian(g,m,p);
   const a=m.clock||0,b=A.beasts[m.type],stride=m.stride??8*a,walking=m.walk??1,beat=sin(stride)*walking;
   const flinch=sin(PI*min(1,(m.flash||0)/.19)),breath=.038*sin(3*a+(m.phase||0))-.052*flinch;
   const smooth=x=>x*x*(3-2*x);
@@ -18,7 +17,7 @@ const Fauna=(()=>{
   const swing=m.recover?smooth(min(1,after*3.2)):0;
   const lift=smooth(m.recover?max(0,1-after*2.8):wind);
   const c=h=>m.flash>0?0xffd19a:m.frost?0x83cddf:h;
-  g.place(m.x,m.y,m.z,m.yaw??atan2(m.x-p.x,p.z-m.z),giant?1.34:1);
+  g.place(m.x,m.y,m.z,m.yaw??atan2(m.x-p.x,p.z-m.z));
   if(m.type===6){
    const step=beat*(m.wind||m.recover?.08:.33);
    for(const j of sides){
@@ -35,11 +34,11 @@ const Fauna=(()=>{
     }
    }
    g.joint([0,.88+breath+.055*abs(beat),.18*swing*(1-after)],-.47*lift+.46*swing*(1-after)+.127*beat,-.13*lift+.25*swing*(1-after)-.23*flinch,.063*beat,()=>{
-    g.shape([[-.19,.44,.341],[.12,.32,.236],[.64,.51,.283],[.77,.26,.218]],c(steel),9,9);
+    g.loft([[-.19,.44,.341],[.12,.32,.236],[.64,.51,.283],[.77,.26,.218]],c(steel),13,9,false,2);
     for(let j=0;j<4;j++)g.log([0,.05+j*.139,0],[0,.122+j*.139,0],.32+j*.025,.35+j*.025,j===0?bronze:c(j%2?ink:steel),9,9);
     g.gem(0,.533,.4,.097,.177,.066,0xff632a,2);
     g.log([0,.67,0],[0,.825,0],.4,.313,c(scarlet),10);
-    g.shape([[.785,.25,.23],[1.13,.314,.284],[1.34,.229,.198],[1.44,0,0]],c(ink),10,9);
+    g.loft([[.785,.25,.23],[1.13,.314,.284],[1.34,.229,.198],[1.44,0,0]],c(ink),14,9,false,2);
     for(const j of sides){
      g.box(.124*j,1.076,.263,.187,.045,.052,0xffad32,2,.193*j);
      g.box(j*.131,1.17,.278,.31,.061,.076,bronze,9,.249*j);
@@ -56,7 +55,7 @@ const Fauna=(()=>{
      g.disc(0,0,.052,.378,.079,c(ink));g.gem(0,0,.113,.163,.19,.11,bronze,9);
      for(let j=0;j<8;j++)g.gem(.295*sin(j*PI/4),.295*cos(j*PI/4),.103,.028,.028,.028,glint,9,4);
     });
-    const arc=lift*1.1-(1-after)*swing*1.61;
+    const arc=(m.reverse?-.83:1)*(lift*1.1-(1-after)*swing*1.61);
     g.joint([.459,.632,.081],-arc,-.67+lift*.73-.4*swing*(1-after),-.34,()=>{
      g.log([0,0,0],[0,-.26,.261],.147,.108,c(ink),7);
      g.log([0,-.26,.261],[0,-.14,.6],.136,.105,c(steel),7,9);
@@ -70,7 +69,7 @@ const Fauna=(()=>{
     });
    });
    if(swing&&after<.57)for(let i=0;i<11;i++){
-    const pt=(u,r)=>[sin(1.37-u*2.7)*r,1.92-u*1.31,cos(1.37-u*2.7)*r];
+    const pt=(u,r)=>[sin(1.37-u*2.7)*r*(m.reverse?-1:1),m.reverse?.72+u*1.05:1.92-u*1.31,cos(1.37-u*2.7)*r];
     const u=swing-i*.046;
     if(u>0)g.tri(pt(u,2.26),pt(u-.051,2.26),pt(u,2.02+i*.021),0xffcf7d,2);
    }
@@ -98,11 +97,19 @@ const Fauna=(()=>{
        const end=bones[i];end[1]+=lag*abs(end[0]);end[2]-=.18*lift;
        g.log(hook,end,.052,.018,c(ink),5);
        if(i){
-        const prev=bones[i-1],scallop=[(prev[0]+end[0])/2,end[1]+.133,(prev[2]+end[2])/2+.18];
-        const rib=hook.map((v,k)=>(v+scallop[k])*.5);rib[1]+=.071*cos(wing);
-        g.tri(hook,end,rib,c(0x963957));g.tri(hook,prev,rib,c(0x67294b));
-        g.tri(rib,end,scallop,c(0x6f2344));g.tri(rib,prev,scallop,c(0x872d49));
-        g.log(hook,rib,.023,.004,c(0xc86665),4);
+        const prev=bones[i-1];
+        const sheet=(v,w)=>{
+         const sweep=sin(w*PI);
+         const q=hook.map((h,k)=>h+v*(prev[k]*(1-w)+end[k]*w-h));
+         q[1]+=.118*sweep*v+.206*sweep*sin(v*PI)*cos(wing-1.6*v);
+         q[2]+=.243*sweep*v*v;
+         return q;
+        };
+        for(let n=0;n<4;n++)for(let l=0;l<4;l++){
+         const v=n/4,w=l/4;
+         g.quad(sheet(v,w),sheet(v+.25,w),sheet(v+.25,w+.25),sheet(v,w+.25),c(l%3?0x862e51:0x652541),7);
+        }
+        g.thread([hook,sheet(.35,.5),sheet(.69,.5),sheet(.88,.5)],[.021,.015,.01,.002],c(0xc86665),4);
        }
       }
       g.tri(hook,shoulder,bones[4],c(0x772947));
@@ -110,7 +117,7 @@ const Fauna=(()=>{
     }
    });
   }else if(m.type===8){
-   const lava=giant?0xad72ff:wind>.6?0xffeb69:0xff772d;
+   const lava=wind>.6?0xffeb69:0xff772d;
    for(const j of sides){
     g.gem(.49*j,.61,.105*j*beat,.413,.596,.46,c(0x4e4a48),15);
     g.gem(.5*j,.294+.223*walking*max(0,j*cos(stride)),.139+.307*j*beat,.45,.345,.514,c(0x393946),15);
@@ -123,7 +130,6 @@ const Fauna=(()=>{
      const a=PI*i/3;
      g.log([.184*sin(a),.637+.281*cos(a),.716],[.366*sin(a+.22),.645+.396*cos(a+.22),.651],.044,.01,lava,4,2);
     }
-    if(giant)for(let i=-3;i<=3;i++)g.log([.138*i,1.725,0],[.277*i,2.361-.093*abs(i),-.17],.138,.006,0x9577e4,5,9);
     g.gem(0,1.492,.145,.568,.55,.538,c(0x413942),15,7);
     for(const j of sides){
      g.box(j*.199,1.548,.644,.232,.069,.104,lava,2,.185*j);
@@ -164,16 +170,19 @@ const Fauna=(()=>{
   }else{
    const biting=m.pin!=null,gnaw=biting?.5+.5*sin(a*14):0;
    const snap=swing*(1-after),h=.664+breath+.142*abs(beat)-lift*.18+.207*snap;
-   g.ball(0,h,0,.338,.358,.748,c(0x98482e));
+   g.loft([[-.81,.02,.02,0,h+.03],[-.52,.327,.321,0,h],[-.13,.278,.293,0,h+.04],[.308,.36,.398,0,h+.034],[.664,.19,.214,0,h+.09]],c(0x98482e),13,7,true,2,1,1);
    g.ball(0,h+.063,.297,.384,.409,.45,c(0xae6232));
    g.joint([0,h+.221-gnaw*.218,.531+snap*.225+gnaw*.126],0,.43*gnaw+.12*beat-.21*lift+.26*snap,0,()=>{
     g.ball(0,0,.089,.324,.329,.342,c(0x65302a));
-    g.gem(0,-.061,.367,.193,.108,.262,ink);
-    g.gem(0,-.153-.104*lift-.183*gnaw,.363,.163,.073,.199,c(0x522931));
+    g.loft([[.12,.23,.16,0,-.02],[.347,.192,.122,0,-.018],[.558,.143,.078,0,-.03],[.603,.045,.048,0,-.018]],c(0xc37b46),12,7,true,2);
+    g.ball(0,-.006,.584,.102,.068,.076,ink);
+    g.joint([0,-.114,.183],0,.073+.31*lift+.56*gnaw+.29*swing,0,()=>g.ball(0,-.039,.191,.149,.068,.211,c(0x652d25)));
     for(const j of sides){
      g.log([.204*j,.138,.046],[.323*j,.546,-.025],.139,0,c(ink),5);
      g.tri([.15*j,.242,.167],[.318*j,.517,.006],[.332*j,.194,.079],0xe78855);
-     g.gem(.143*j,.059,.374,.056,.036,.043,0xffbb25,2);
+     g.ball(.153*j,.093,.365,.09,.071,.068,ink);
+     g.ball(.153*j,.093,.407,.055,.033,.032,0xffbb25,2);
+     g.log([.096*j,.129,.41],[.241*j,.193,.294],.025,.047,c(0x401928),6);
      g.log([.096*j,-.114,.473],[.107*j,-.225,.484],.036,0,glint,4);
      for(let i=0;i<3;i++)g.gem(.255*j,.09-.083*i,.098-i*.064,.119,.142,.203,c(0x7c3d2a));
     }

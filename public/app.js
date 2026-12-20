@@ -40,6 +40,7 @@ function icon(k){
  return '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="'+hue+'" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="'+(art[k]||(['copper','iron'].includes(k)?art.stone:art.home))+'"/></svg>';
 }
 const btn=(id,label,ic='',cl='')=>'<button type="button" data-do="'+id+'" class="'+cl+'">'+(ic?icon(ic):'')+label+'</button>';
+let holdUntil=0;
 function note(msg,fx){
  if(fx)audio.play(fx);
  if(game?.impact&&['harvest','hit'].includes(fx)){
@@ -52,6 +53,8 @@ function note(msg,fx){
  }
  if(fx==='hurt')damage=1;
  if(!msg)return;
+ if(fx==='return'&&msg.includes(' XP'))holdUntil=Date.now()+1480;
+ else if(holdUntil>Date.now()&&['hit','craft','harvest'].includes(fx))return;
  $('toast').textContent=msg;$('toast').hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').hidden=true,2350);
 }
 function unlock(){held={};swing=drag=false;if(document.pointerLockElement)document.exitPointerLock?.()}
@@ -195,6 +198,7 @@ function finish(loot=0,reason='Visita encerrada.',reward=null){
    if(Array.isArray(reward.known))data.p.known=[...new Set([...(data.p.known||[]),...reward.known.filter(k=>Arcana.runes.includes(k))])];
    for(const [k,slot] of Object.entries(Voyage.gear))if(data.p.bag[k])data.p.bag[slot]=1;
    if(reward.tempered===true){data.p.bag.sword=1;data.p.tempered=true}
+   Hunts.bringHome(World,data.p,data.day,reward.trials,Arcana.spells);
    data.p.xp+=clamp(floor(+reward.xp||0),0,3000);
   }
   slot=target||'world'+Date.now();init(data);save();
@@ -473,7 +477,10 @@ function objective(g){
  if(!has('forge'))return ['Metais do vale','Construa a forja em B • Oficina e funda barras com E.'];
  if(!has('altar'))return ['Runas antigas','Use cobre fundido e vidro de lua para erguer a mesa de feitiços.'];
  if(!b.mantle)return ['O manto das três luas','Marque os destinos em M. Reúna três troféus e uma pérola.'];
- return ['Três luas','O manto protege suas quedas. Os guardiões retornam no próximo dia.'];
+ const stats=Hunts.progress(p,g.s.day);
+ const open=Hunts.trials.find(([id,,,n])=>stats[id]<n);
+ if(open)return [open[1]+' · '+stats[open[0]]+'/'+open[3],open[2]+' M • Caderno de caça'];
+ return ['Três luas','Todos os desafios do caderno foram concluídos.'];
 }
 function set(id,html){if($(id)._last!==html){$(id)._last=html;$(id).innerHTML=html}}
 function hud(g){

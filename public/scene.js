@@ -485,7 +485,7 @@ function Scene(canvas){
    if(!game.focus||distance(p,game.focus)>100){game.focus={x:p.x,z:p.z};game.lands=w.regions.nearest(p.x,p.z)}
    for(const q of game.lands)if(q.k&&distance(p,q)<horizonRange+21)Out.den(dyn,q,t);
    if(area?.k===3&&distance(p,area)<23){
-    fires.push(area.x,area.y+3.2,area.z,-13,area.x,area.y+2,area.z+16,-4.7);
+    fires.push(area.x,area.y+3.2,area.z,-3.85,area.x,area.y+2,area.z+16,-4.7);
    }
    if(area?.k===2)for(let i=0;i<(low?45:154);i++){
     const x=p.x+hash(i,22)*22-11+.34*sin(t+i),z=p.z+hash(24,i)*22-11,y=p.y+10-((i*.531+t*.92)%11);
@@ -554,7 +554,7 @@ function Scene(canvas){
    for(let m of game.mobs){
     if(m.den){
      if(m.y<=m.base+.1)shade(dyn,m.x,m.z,2.34,w.height,0x323343);
-     if(fires.length<16)fires.push(m.x,m.y+1.67,m.z,m.type===12?1.73:m.type===13?-1.18:-2.06);
+     if(fires.length<16)fires.push(m.x,m.y+1.67,m.z,m.type===12?1.73:m.type===13?-1.18:1.93);
     }
     Atlas.beast(dyn,m,p,t);
    }
@@ -653,8 +653,12 @@ function Scene(canvas){
    }
   }
   while(fires.length<16)fires.push(0,0,0,0);
-  const env={eye,look,right,up,sun,horizon,day,dusk,phase,light,shafts:lobby||low||opt.rays===false?0:high?11:6,dist:lobby?94:horizonRange,center:lobby?[0,0,-4]:[p.x,p.y,p.z],rain:wet,focal:[f/ratio,f],time:t,lit:!low&&opt.shadows!==false,fires};
-  gpu.render(env,buffers,dyn.a,arm.a);
+  const zone=lobby?0:w.regions.zone(p.x,p.z)?.k;
+  const hue=lobby?0xffbe83:zone===1?0x7de4ba:zone===2?0x9fcfff:zone===3?0x7773a1:
+   [0x9fd6ce,0x86d4bc,0xacccf2,0xffcd96,0x80dacf][w.biome(p.x,p.z)]||0xa2d5e9;
+  const veil=blend(blend(blend(0x484782,hue,day),0xffad8d,dusk*.79),0x788aa4,wet*.73);
+  const env={veil,eye,look,right,up,sun,horizon,day,dusk,phase,light,shafts:lobby||low||opt.rays===false?0:high?11:6,dist:lobby?94:horizonRange,center:lobby?[0,0,-4]:[p.x,p.y,p.z],rain:wet,focal:[f/ratio,f],time:t,lit:!low&&opt.shadows!==false,fires};
+  gpu.render(env,buffers,dyn.a,arm.a,dyn.halos,arm.halos);
   return {rain:wet,day,dusk,loaded:chunks.size,env};
  }
  return {frame,clear,turn:()=>turn+=PI,soft:gpu.soft};

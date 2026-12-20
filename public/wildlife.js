@@ -9,11 +9,11 @@ const Wildlife=(()=>{
    if(!animals.includes(m))return;
    m.hp-=damage;const a=state.get(m);
    a.pace=3.6;a.angle=atan2(p.x-m.x,m.z-p.z);a.turn=2;
-   if(m.hp>0)return say(p,W.names[m.kind]+' · '+m.hp+' PV','call-'+m.kind);
+   if(m.hp>0)return say(p,W.names[m.kind]+' · '+m.hp+' PV','pain-'+m.kind);
    const yieldMeat=m.kind==='cow'?4:m.kind==='hen'||m.kind==='maca'?1:2;
    animals.splice(animals.indexOf(m),1);s.hunted[m.id]=s.day+2;
    W.give(p,'meat',yieldMeat);p.xp+=5;
-   say(p,'+'+yieldMeat+' carne fresca · Prepare na fogueira','harvest');
+   say(p,'+'+yieldMeat+' carne fresca · Prepare na fogueira','fall-'+m.kind);
   }
   function populate(){
    const wanted=new Set(),party=players(),near=(x,z,r)=>party.some(p=>hypot(p.x-x,p.z-z)<r);
@@ -158,7 +158,8 @@ const Wildlife=(()=>{
   }
   g.joint([0,.965+bob+.016*sin(T*2.5),0],0,.071*graze,.039*walk,()=>{
    g.piece(k+'-torso',b=>{
-    b.ball(0,0,0,width,stag?.339:.469,length,coat,7,11,7);
+    const d=stag?.339:.469;
+    b.loft([[-length,0,0,0,.047],[-length*.84,width*.83,d*.81,0,.034],[-length*.45,width,d],[-length*.1,width*.965,d*.95,0,.009],[length*.47,width*.991,d*1.022,0,.016],[length*.84,width*.762,d*.83,0,.046],[length,0,0,0,.064]],coat,14,7,true,2,1,.42);
     if(sheep)for(let i=0;i<17;i++){
      const a=2.4*i,z=(i-8)*.076,w=.376*Math.sqrt(1-z*z/.59);
      b.ball(sin(a)*w,cos(a)*w,z,.205,.21,.259,cream,7,7,4);

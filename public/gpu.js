@@ -11,6 +11,7 @@ varying vec3 P,N,C,S;
 varying float M;
 void main(){
  P=pos; C=color; N=normal; M=mat;
+ if(mat>23.5)P+=(right*normal.x+up*normal.y)*normal.z;
  if(mat==3.||mat==10.||mat==11.){
   float wave=sin(P.x*.33+time*1.23+P.z*.27)*.073+sin(P.z*1.37+time*3.11+P.y)*.016;
   if(mat==11.)wave+=.031*sin(P.z*4.7+time*6.43+P.x*1.72);
@@ -58,7 +59,7 @@ const fs=`
 precision highp float;
 varying vec3 P,N,C,S;
 varying float M;
-uniform vec3 eye,sun,light,horizon;
+uniform vec3 eye,sun,light,horizon,veil;
 uniform float pass,time,dist,day,dusk,phase,rain,lit,shafts;
 uniform vec3 center;
 uniform sampler2D shade;
@@ -87,6 +88,17 @@ void main(){
  }
  vec3 v=eye-P;
  float ds=length(v);
+ if(M>23.5){
+  float a=max(0.,1.-dot(N.xy,N.xy));
+  vec3 tint=C*a*a*a;
+  if(M>24.5){
+   vec2 q=N.xy*vec2(3.4,2.1)-vec2(1.7,5.1)*time;
+   float heat=fieldNoise(q)+.48*fieldNoise(2.81*q+time*.82);
+   float flame=smoothstep(.29,.88,a*(heat+.19));
+   tint=C*flame*vec3(1.,.88,.58)+vec3(1.,.64,.14)*.19*flame*flame;
+  }
+  gl_FragColor=vec4(tint*(1.-smoothstep(.48,1.,ds/dist)),0.);return;
+ }
  vec3 n=normalize(N);
  if(dot(n,v)<0.)n=-n;
  float sh=1.;
@@ -184,13 +196,19 @@ void main(){
  }
  for(int i=0;i<4;i++){
   vec4 l=fires[i];vec3 d=l.xyz-P;
-  rgb+=(l.w>0.?vec3(1.,.47,.112):vec3(.069,.75,1.))*(base+.14)*abs(l.w)/(2.8+dot(d,d)*1.42);
+  if(material!=2.)rgb+=(l.w>0.?vec3(1.,.47,.112):vec3(.119,.57,.934))*(base+.14)*abs(l.w)/(3.8+dot(d,d)*1.42);
  }
- float fog=smoothstep(.354,1.,ds/dist);
- fog+=smoothstep(5.,dist*.82,ds)*(.044+rain*.111+.073*(1.-smoothstep(0.,5.,P.y-center.y)));
+ float farFog=smoothstep(.37,1.,ds/dist);
+ float low=1.-smoothstep(-2.,7.,P.y-center.y);
+ float band=fieldNoise(P.xz*.051+vec2(.028,-.017)*time);
+ float mist=smoothstep(3.,min(51.,dist*.68),ds)*(.108+.16*rain+low*(.075+band*.189));
+ float beam=pow(max(0.,dot(-v/max(ds,.01),sun)),5.)*(1.-rain);
+ vec3 airColor=mix(veil,vec3(1.,.84,.55),beam*.59*day);
+ airColor=mix(airColor,horizon,farFog);
+ float fog=min(1.,mix(farFog,mist+farFog,1.-farFog)*(1.+.36*rain));
  if(material!=2.)rgb=mix(rgb,vec3(dot(rgb,vec3(.299,.587,.114))),-.061);
  rgb=rgb*(1.048-.147*rain)+vec3(.008,.014,.021);
- rgb=mix(rgb,horizon,min(1.,fog*(1.+.42*rain)));
+ rgb=mix(rgb,airColor,fog);
  if(shafts>.5&&lit>.5&&ds>.62&&material!=2.)rgb+=scattering(-v/ds,ds)*(1.-.68*fog);
  gl_FragColor=vec4(rgb,1.);
 }`;
@@ -293,7 +311,7 @@ function create(canvas){
   b.n=a.length/10;gl.bindBuffer(AB,b.v);gl.bufferData(AB,a instanceof Float32Array?a:new Float32Array(a),reuse?gl.DYNAMIC_DRAW:gl.STATIC_DRAW);return b;
  }
  function dispose(b){gl.deleteBuffer(b.v)}
- let bg=upload([-1,-1,3,-1,-1,3]),moving=upload([]),hands=upload([]);
+ let bg=upload([-1,-1,3,-1,-1,3]),moving=upload([]),hands=upload([]),auras=upload([]);
  function draw(b){
   gl.bindBuffer(AB,b.v);
   for(let i=0;i<4;i++){
@@ -301,7 +319,13 @@ function create(canvas){
   }
   gl.drawArrays(gl.TRIANGLES,0,b.n);
  }
- function render(env,buffers,avatars,tool){
+ function glow(a){
+  if(!a.length)return;
+  gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE);gl.depthMask(false);
+  draw(upload(a,auras));
+  gl.depthMask(true);gl.disable(gl.BLEND);
+ }
+ function render(env,buffers,avatars,tool,effects=[],handEffects=[]){
   upload(avatars,moving);
   env.pass=0;env.lit=env.lit&&okay?1:0;
   gl.enable(gl.DEPTH_TEST);
@@ -317,8 +341,8 @@ function create(canvas){
   gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,2,gl.FLOAT,false,0,0);gl.drawArrays(gl.TRIANGLES,0,3);
   gl.enable(gl.DEPTH_TEST);bind(land,env);
   for(let b of buffers)if(b.show)draw(b);
-  draw(moving);
-  if(tool.length){gl.clear(gl.DEPTH_BUFFER_BIT);gl.uniform1f(land.u.lit,0);draw(upload(tool,hands))}
+  draw(moving);glow(effects);
+  if(tool.length){gl.clear(gl.DEPTH_BUFFER_BIT);gl.uniform1f(land.u.lit,0);draw(upload(tool,hands));glow(handEffects)}
  }
  return {render,upload,dispose};
 }

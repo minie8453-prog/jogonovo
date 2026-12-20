@@ -14,7 +14,13 @@ const Art=(()=>{
  const parts=new Map();
  class Mesh{
   constructor(size=3840){this.data=new Float32Array(size);this.reset()}
-  reset(){this.size=0;this.mode=0;this.origin=[0,0,0];this.axes=null;return this}
+  reset(){this.halos=[];this.size=0;this.mode=0;this.origin=[0,0,0];this.axes=null;return this}
+  // Um halo é desenhado depois das superfícies sólidas, com teste de profundidade.
+  halo(x,y,z,r,c,intensity=.46,kind=24){
+   const center=this.pt([x,y,z]),color=tint(c,intensity),radius=r*(this.axes?hypot(...this.axes[0]):1);
+   for(const [u,v] of [[-1,-1],[1,-1],[1,1],[-1,-1],[1,1],[-1,1]])
+    this.halos.push(...center,u,v,radius,...color,kind);
+  }
   get a(){return this.data.subarray(0,this.size)}
   reserve(len){
    if(this.size+len>this.data.length){
@@ -74,13 +80,64 @@ const Art=(()=>{
     prev={p:ring,h:rx};
    }
   }
+  // Perfil de anéis. [eixo, largura, profundidade, centro X, outro centro, cor].
+  // A normal é comum aos vértices vizinhos e acompanha a curvatura do perfil.
+  loft(rows,col,n=12,m=7,long=false,steps=1,curve=1,fur=0){
+   const rounded=v=>curve===1?v:Math.sign(v)*abs(v)**curve;
+   const rings=[],ringsC=[],colors=rgb(col);
+   for(let j=0;j<rows.length-1;j++){
+    const A=rows[max(j-1,0)],B=rows[j],C=rows[j+1],D=rows[min(rows.length-1,j+2)];
+    for(let l=0;l<steps+(j===rows.length-2?1:0);l++){
+     const u=l/steps;
+     const interp=i=>{
+      let a=A[i]||0,b=B[i]||0,c=C[i]||0,d=D[i]||0;
+      return b+.5*u*((c-a)+u*((2*a-5*b+4*c-d)+u*(3*b-a-3*c+d)));
+     };
+     const g=interp(0),w=max(.00002,interp(1)),h=max(.00002,interp(2)),x=interp(3),y=interp(4);
+     const ring=[],paint=[],color=blend(B[5]??colors,C[5]??colors,u);
+     for(let i=0;i<n;i++){
+      const a=TAU*i/n,px=x+w*rounded(sin(a)),py=y+h*rounded(cos(a));
+      const point=long?[px,py,g]:[px,g,py];
+      ring.push(this.pt(point));
+      const grain=fur*(.062*sin(17*i+g*4)+.055*cos(7*i-g*3)+.14*cos(a));
+      paint.push(fur?tint(color,1+grain):color);
+     }
+     rings.push(ring);ringsC.push(paint);
+    }
+   }
+   const out=this.reserve((rings.length-1)*n*60),buf=this.data;
+   let cursor=out,last;
+   for(let j=0;j<rings.length;j++){
+    const row=rings[j],prev=rings[max(0,j-1)],next=rings[min(rings.length-1,j+1)],norm=[];
+    for(let i=0;i<n;i++){
+     const a=row[(i+n-1)%n],b=row[(i+1)%n],c=prev[i],d=next[i];
+     const u=b[0]-a[0],v=b[1]-a[1],w=b[2]-a[2],x=d[0]-c[0],y=d[1]-c[1],z=d[2]-c[2];
+     const X=v*z-w*y,Y=w*x-u*z,Z=u*y-v*x,f=(long?-1:1)/(sqrt(X*X+Y*Y+Z*Z)||1);
+     norm.push([X*f,Y*f,Z*f]);
+    }
+    if(j){
+     const push=(k,i,N)=>{
+      const P=rings[k][i],C=ringsC[k][i];
+      buf[cursor++]=P[0];buf[cursor++]=P[1];buf[cursor++]=P[2];
+      buf[cursor++]=N[0];buf[cursor++]=N[1];buf[cursor++]=N[2];
+      buf[cursor++]=C[0];buf[cursor++]=C[1];buf[cursor++]=C[2];buf[cursor++]=this.mode||m;
+     };
+     for(let i=0;i<n;i++){
+      const k=(i+1)%n;
+      push(j-1,i,last[i]);push(j,i,norm[i]);push(j,k,norm[k]);
+      push(j-1,i,last[i]);push(j,k,norm[k]);push(j-1,k,last[k]);
+     }
+    }
+    last=norm;
+   }
+  }
   ball(x,y,z,w,h,d,c,m=7,n=9,l=5){
    const rows=[];
    for(let j=0;j<=l;j++){
     let a=PI*j/l,r=j===l?0:sin(a);
     rows.push([y-cos(a)*h,w*r,d*r,x,z]);
    }
-   this.shape(rows,c,n,m);
+   if(m===7&&l>3)this.loft(rows,c,n,m);else this.shape(rows,c,n,m);
   }
   thread(points,r,c,n=6,m=7){
    for(let i=1;i<points.length;i++)this.log(points[i-1],points[i],Array.isArray(r)?r[i-1]:r,Array.isArray(r)?r[i]:r,c,n,m);

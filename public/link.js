@@ -140,7 +140,7 @@ function Link(api){
   const p=g.sim.guest;if(!p)return;
   if(p.failed||p.exit||L.end&&Date.now()>L.end){
    let ok=!!p.exit&&!p.failed&&(!L.end||Date.now()<L.end);
-   const reward=ok&&!L.raid?{...p.bag,known:p.known,tempered:!!p.tempered,fruit:Math.max(0,(p.bag.fruit||0)-3),xp:p.xp}:null;
+   const reward=ok&&!L.raid?{...p.bag,trials:p.trials,known:p.known,tempered:!!p.tempered,fruit:Math.max(0,(p.bag.fruit||0)-3),xp:p.xp}:null;
    mail({end:true,ok,loot:p.loot||0,reward});depart(ok);return;
   }
   const {time,rain,day,seed,title,base,cut}=g.s;

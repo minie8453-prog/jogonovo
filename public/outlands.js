@@ -149,7 +149,12 @@ const Outlands=(()=>{
       if(i%3===0)b.log(pt(a,11.65,7.3),pt(a,11.65,4.82+sin(i)),.632,0,0x77677d,6,15);
      }
      b.tri([0,9.57,0],pt(a,16.7,7.13),pt(c,16.7,7.13),rock,15);
-     if(i%4===0)for(const j of sides)b.gem(...pt(a,11.97,.67),.42,1.24,.41,j===1?0x67cddd:0x9273be,2,5);
+     if(i%4===0&&i)for(let j=-2;j<=2;j++){
+      const foot=pt(a+j*.031,11.77,0),peak=pt(a+j*.067,11.48,2.09-.54*abs(j)+.22*cos(i+j));
+      b.log(foot,peak,.246,.066,j%2?0x425282:0x65588d,6,9);
+      b.log([foot[0],.28,foot[2]],peak,.096,.026,j%2?0x6ec8fd:0xbe97ff,5,2);
+      b.log(foot,pt(a+j*.044,11.71,.35),.403,.249,rock,7,15);
+     }
     }
     for(const j of sides){
      b.box(3.73*j,2.52,17.32,2.42,5.89,10,rock,15);
@@ -161,6 +166,9 @@ const Outlands=(()=>{
     b.box(0,5.81,17.28,9.91,2.16,10.01,rock,15);
     b.box(0,5.97,12.62,5.22,2.51,1.29,0x544151,15);
    });
+  }
+  if(q.k===3)for(let i=1;i<8;i++){
+   g.halo(11.14*sin(i*T/8),1.04,11.14*cos(i*T/8),2.86,0x9e7bff,.37+.08*cos(2.7*t+i));
   }
   for(let i=0;i<12;i++){
    const a=i*T/12,r=q.k===3?9.66:11.39;

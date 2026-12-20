@@ -2,6 +2,7 @@
 // As ações de magia e os impactos são resolvidos pelo anfitrião.
 const Arcana=(()=>{
  const {sin,cos,PI,floor,max,min,abs,hypot,round}=Math;
+ const challenges=typeof Hunts==='undefined'?require('./hunts'):Hunts;
  const spells={
   energy:{name:'Pulso',color:'#e5bbff',time:1.8,damage:86.4,cd:1,desc:'Energia pura. Sempre disponível, sem ocupar espaço.'},
   ice:{name:'Geada',color:'#82eaff',time:2,damage:59,cd:4,desc:'Uma lança atravessa a fileira. Congela por 3 s, causa mais 5 de dano por segundo e deixa os alvos lentos por 2 s.',cost:{glass:2,stone:3}},
@@ -87,12 +88,17 @@ const Arcana=(()=>{
    if(!W.enough(p,cost))return say(p,'Faltam materiais.');
    W.pay(p,cost);learn(p,k);
   }
-  function hit(p,m,dmg){
+  function hit(p,m,dmg,source=''){
    if(m.hp<=0)return;
    const b=beasts[m.type]||beasts[5];
    if(m.carry!=null)drop(m);
    if(m.pin!=null)release(m);
    m.hp-=dmg;m.flash=.19;
+   if(!m.voiceWait||m.hp<=0){
+    hunt.sound(m,(m.hp>0?'pain-':'fall-')+m.type,21);m.voiceWait=.51;
+   }
+   if(source==='arrow'&&m.jump>.25&&(m.type===12||m.type===13))hunt.award(p,'flight');
+   if(Object.hasOwn(spells,source))hunt.award(p,'runes',source);
    if(m.hp>0)return say(p,b.name+'  ·  −'+dmg.toLocaleString('pt-BR'),'hit');
    const i=mobs.indexOf(m);if(i>=0)mobs.splice(i,1);
    if(m.den){
@@ -100,9 +106,11 @@ const Arcana=(()=>{
     for(const v of players())if(!v.raid&&W.distance(m,v)<38){
      W.give(v,b.gift,1);v.xp+=180;
      say(v,b.name+' vencido · '+W.names[b.gift]+' · +180 XP','return');
+     if(m.type!==14)hunt.award(v,'seasons',m.type);
     }
     return;
    }
+   if(m.type===11||m.type===15)hunt.award(p,'coast',m.type);
    W.give(p,b.gift,1);p.xp+=m.type===2?33:18;
    if(!p.raid&&!p.known.includes(b.spell)&&Math.random()<.27)return learn(p,b.spell);
    say(p,b.name+'  ·  +1 '+W.names[b.gift],'craft');
@@ -132,9 +140,9 @@ const Arcana=(()=>{
    burst(q,k,k==='storm'?.94:k==='well'?2:1.14,r);
    const near=m=>W.distance(m,q)<=r&&abs(m.y-q.y)<5&&clearPath({...q,y:q.y+.52},{...m,y:m.y+m.h*.5});
    for(const m of [...mobs])if(near(m)){
-    if(k==='mend'){m.root=6;m.wind=0;m.rush=0;drop(m)}
+    if(k==='mend'){hunt.award(p,'runes',k);m.root=m.den?1.78:6;m.wind=0;m.rush=0;drop(m)}
     if(k==='well'){m.pull=2;m.cx=q.x;m.cz=q.z}
-    if(spec.damage)hit(p,m,spec.damage);
+    if(spec.damage)hit(p,m,spec.damage,k);
    }
    const other=p===s.p?players()[1]:s.p;
    if(players()[1]?.raid&&other&&near({...other,h:1.8})){
@@ -190,7 +198,7 @@ const Arcana=(()=>{
      const d=W.distance(p,m)||.01,dx=(m.x-p.x)/d,dz=(m.z-p.z)/d;
      if(d>8||dx*sin(p.yaw)-dz*cos(p.yaw)<.73||!clearPath({...p,y:p.y+1.5},{...m,y:m.y+.68}))continue;
      if(m.k!=='mob'){hurt(m,spec.damage);continue}
-     drop(m);m.stun=.85;m.push=.27;m.dx=dx;m.dz=dz;hit(p,m,spec.damage);
+     drop(m);m.stun=.85;m.push=.27;m.dx=dx;m.dz=dz;hit(p,m,spec.damage,k);
     }
     return;
    }
@@ -227,25 +235,26 @@ const Arcana=(()=>{
   const tagged=new WeakMap(),cold=new WeakMap();
   function impact(q,p,m){
    if(q.k==='arrow'){
-    if(m)hit(p,m,q.damage);
+    if(m)hit(p,m,q.damage,'arrow');
     else say(p,'','thud');
     burst(q,'arrow',.25,.36);return;
    }
    const k=q.k,dmg=spells[k].damage;
+   if(k==='ice'||k==='ember'||k==='energy'||k==='dart')hunt.sound(q,'impact-'+k,23);
    burst(q,k,k==='ember'?.68:.36,k==='ember'?2.8:1);
    if(m){
     if(k==='ice'){
-     m.frost=3;m.chill=5;m.wind=0;m.rush=0;drop(m);
+     m.frost=m.den?.93:3;m.chill=m.den?2.65:5;m.wind=0;m.rush=0;drop(m);
      cold.set(m,{p,left:3,time:0});
     }
-    hit(p,m,dmg);
+    hit(p,m,dmg,k);
    }
    if(k==='ember'){
     const victim=players()[1]?.raid?players().filter(a=>a!==p):[];
     for(const a of [...mobs,...victim]){
      const Y=a.y+min(.98,(a.h||1.8)*.55);
      if(m===a||hypot(q.x-a.x,q.y-Y,q.z-a.z)>2.8||!clearPath(q,{...a,y:Y}))continue;
-     if(a.k==='mob')hit(p,a,52);else hurt(a,52);
+     if(a.k==='mob')hit(p,a,52,k);else hurt(a,52);
     }
    }
   }
@@ -262,14 +271,14 @@ const Arcana=(()=>{
      q.life-=step;q.x+=step*q.vx;q.y+=step*q.vy;q.z+=step*q.vz;
      if(cover(q)||q.life<=0){
       q.x-=step*q.vx;q.y-=step*q.vy;q.z-=step*q.vz;
-      if(q.enemy)burst(q,q.k==='boulder'?'quake':q.k==='shard'?'ice':'hex');else impact(q,p,null);
+      if(q.enemy)detonate(q);else impact(q,p,null);
       q.life=0;break;
      }
      if(q.enemy){
-      for(const a of players())if(W.distance(q,a)<.53&&q.y>=a.y&&q.y<=a.y+1.88){
-       if(!by(a,'fire',4)&&!world.land.precinct(a.x,a.z,17))hurt(a,13);
-       if(q.k==='shard')a.slow=2.55;
-      burst(q,q.k==='boulder'?'quake':q.k==='shard'?'ice':'hex');q.life=0;break;
+      for(const a of players())if(W.distance(q,a)<(q.damage?.96:.53)&&q.y>=a.y-.06&&q.y<=a.y+(q.damage?2.44:1.88)){
+       if(!by(a,'fire',4)&&!world.land.precinct(a.x,a.z,17))hurt(a,q.damage??13);
+       if(q.k==='shard'||q.k==='rime')a.slow=q.k==='shard'?2.55:1.48;
+       detonate(q);q.life=0;break;
       }
       continue;
      }
@@ -330,6 +339,11 @@ const Arcana=(()=>{
   function attack(m,p,d,dx,dz){
    const b=beasts[m.type];
    m.recover=.46;m.timer=b.delay||2.7;
+   if(m.type===6){
+    // O segundo corte sobe pelo lado oposto. A janela entre golpes permite recuar.
+    m.timer=m.reverse?2.13:.82;
+    say(p,'','swish-sword');
+   }
    if(m.type===15){
     burst(m,'storm',.57,3.2);say(p,'','call-15');
     for(const v of players())if(v.swim&&W.distance(v,m)<3.2){hurt(v,b.hit);v.slow=1.35}
@@ -372,9 +386,9 @@ const Arcana=(()=>{
    m.tap=.083;if(--p.pinned<=0)release(m,true);else say(p,'','hit');
   }
   function rock(m,p,k='boulder',offset=0){
-   const from=m.y+(k==='boulder'?2.33:1.65),dy=p.y+.92-from;
-   const theta=Math.atan2(p.x-m.x,p.z-m.z)+offset,d=W.distance(m,p),L=hypot(d,dy)||1;
-   shots.push({x:m.x,y:from,z:m.z,vx:sin(theta)*d/L,vy:dy/L,vz:cos(theta)*d/L,k,life:28,speed:k==='boulder'?12:15,enemy:true});
+   const reach=m.type===13?2.68:0,from=m.y+(k==='boulder'?2.33:reach?2.16:1.65),dy=p.y+.92-from;
+   const theta=Math.atan2(p.x-m.x,p.z-m.z)+offset,d=max(1,W.distance(m,p)-reach),L=hypot(d,dy)||1;
+   shots.push({x:m.x-reach*sin(m.yaw||0),y:from,z:m.z+reach*cos(m.yaw||0),vx:sin(theta)*d/L,vy:dy/L,vz:cos(theta)*d/L,k,life:28,speed:k==='boulder'?12:15,enemy:true});
   }
   function guardians(party){
    for(const p of party){
@@ -401,74 +415,15 @@ const Arcana=(()=>{
     mobs.push(m);say(p,beasts[m.type].name+' despertou','call-'+m.type);
    }
   }
-  function duel(m,p,dt,frozen){
-   const stone=m.type===14,ice=m.type===13,b=beasts[m.type],range=stone?10.4:13;
-   const d=W.distance(p,m)||.01,dx=(p.x-m.x)/d,dz=(p.z-m.z)/d;
-   const face=()=>{
-    const a=Math.atan2(-dx,dz),delta=a-(m.yaw??a);
-    m.yaw=(m.yaw??a)+Math.atan2(sin(delta),cos(delta))*min(1,dt*12);
-   };
-   if(frozen)return;
-   if(hypot(p.x-m.ox,p.z-m.oz)>(stone?12.6:24)){
-    m.mode='watch';m.left=1;m.x+=(m.ox-m.x)*dt*1.4;m.z+=(m.oz-m.z)*dt*1.4;m.y=m.base;
-    m.hp=min(b.hp,m.hp+dt*34);m.jump=0;return;
-   }
-   const next=(mode,t)=>{m.mode=mode;m.total=m.left=t;m.u=0};
-   m.left=max(0,m.left-dt);m.u=1-m.left/(m.total||1.37);m.jump=0;
-   const fury=m.hp<b.hp*.42;
-   function mark(x,z){
-    const R=hypot(x-m.ox,z-m.oz),f=min(1,range/(R||1));
-    m.tx=m.ox+(x-m.ox)*f;m.tz=m.oz+(z-m.oz)*f;m.ax=m.x;m.az=m.z;
-   }
-   if(m.mode==='watch'){
-    face();
-    if(m.left)return;
-    m.beat++;
-    const side=m.beat%2?1:-1;
-    if(stone){
-     mark(p.x,p.z);next(d>4.7?'throw':'slam',1.16);
-    }else if(m.beat%3===0){next(ice?'blizzard':'howl',1.35);say(p,'','call-'+m.type)}
-    else{
-     mark(m.x-dz*side*4.8-dx*1.7,m.z+dx*side*4.8-dz*1.7);
-     next('evade',fury?.39:.54);
-    }
-   }else if(m.mode==='evade'||m.mode==='leap'){
-    const leap=m.mode==='leap',f=m.u*m.u*(3-2*m.u);
-    if(!leap)face();
-    m.x=m.ax+(m.tx-m.ax)*f;m.z=m.az+(m.tz-m.az)*f;
-    m.jump=sin(PI*m.u)*(leap?2.42:.86);m.y=m.base+m.jump;
-    m.stride=(m.stride||0)+dt*11;
-    if(!m.left){
-     if(!leap){mark(p.x,p.z);next('crouch',fury?.42:.69)}
-     else{
-      burst(m,ice?'ice':'quake',.54,2.8);
-      for(const v of players())if(W.distance(m,v)<2.8&&abs(v.y-m.y)<2.5){
-       hurt(v,b.hit);if(ice)v.slow=1.9;
-      }
-      next('watch',fury?.75:1.21);
-     }
-    }
-   }else if(m.mode==='crouch'){
-    face();if(!m.left)next('leap',.72);
-   }else{
-    face();if(m.left)return;
-    if(m.mode==='blizzard'){
-     for(let i=-3;i<=3;i++)rock(m,p,'shard',i*.185);
-     burst(m,'ice',.75,4);
-    }else if(m.mode==='howl'){
-     burst(m,'mend',.92,6);
-     for(const v of players())if(W.distance(m,v)<6){v.slow=2.7;hurt(v,14)}
-    }else if(m.mode==='throw'){
-     for(let i=-1;i<=1;i++)rock(m,p,'boulder',i*.21);
-    }else{
-     burst(m,'quake',.67,5.3);
-     for(const v of players())if(W.distance(v,m)<5.3&&v.y-m.y<.87)hurt(v,32);
-    }
-    next('watch',fury?.8:1.53);
-   }
+  const hunt=challenges.create({W,s,world,players,beasts,say,hurt,burst,rock,clearPath,project:q=>shots.push(q)});
+  function detonate(q){
+   const kind=({boulder:'quake',shard:'ice',rime:'ice',cinder:'ember'})[q.k]||'hex';
+   const breath=q.k==='cinder'||q.k==='rime';
+   burst(q,kind,breath?.22:.38,breath?.62:1.17);
+   if(!breath)hunt.sound(q,'impact-'+kind,16);
   }
   function tick(dt,night){
-   fly(dt);
+   fly(dt);hunt.advance(dt);
    const party=players();
    s.rayWait=max(0,(s.rayWait||0)-dt);s.crabWait=max(0,(s.crabWait||0)-dt);guardians(party);
    spawnPack(dt,night,party);
@@ -485,11 +440,15 @@ const Arcana=(()=>{
       hit(party.includes(frost.p)?frost.p:p,m,5);if(m.hp<=0)continue;
      }
     }
-    for(const key of ['root','chill','frost','stun','recover','rush','pull','push','flash','timer'])m[key]=max(0,(m[key]||0)-dt);
+    for(const key of ['voiceWait','root','chill','frost','stun','recover','rush','pull','push','flash','timer'])m[key]=max(0,(m[key]||0)-dt);
     const frozen=m.frost||m.root||m.stun;
     if(!frozen)m.clock+=dt;
     const safe=protectedAt(m)||protectedAt(p);
-    if(m.den){duel(m,p,dt*(m.chill?.5:1),frozen);continue}
+    if(m.den){
+     const valid=party.filter(v=>!v.failed&&hypot(v.x-m.ox,v.z-m.oz)<(m.type===14?12.58:24));
+     const target=valid.sort((a,b)=>W.distance(a,m)-W.distance(b,m))[0]||p;
+     hunt.duel(m,target,dt*(m.chill?.68:1),frozen);continue;
+    }
     if(m.pin!=null){
      const v=party[m.pin];m.biting+=dt;m.tap-=dt;m.biteTime-=dt;
      if(!v?.pinned||frozen||m.biting>5.5||v.failed||safe||W.distance(m,v)>2.2){release(m);continue}
@@ -518,6 +477,7 @@ const Arcana=(()=>{
     }else if(!safe&&!m.timer&&m.type===8&&d>=4.25&&d<=19&&clearPath({...m,y:m.y+2.3},{...p,y:p.y+1})){
      m.throwing=true;m.wind=b.wind;
     }else if(!safe&&!m.timer&&d<(b.range||1.45)-(bat?0:.12)){
+     if(m.type===6)m.reverse=m.reverse===false;
      m.wind=b.wind||.27;
      if(bat)say(p,'','bat');
     }
@@ -527,6 +487,9 @@ const Arcana=(()=>{
     if(m.chill)speed*=.34;
     if(!safe&&d<(bat?2.9:mage?0:b.range?b.range*.66:1)&&speed>0)speed=0;
     let a=m.type===1?sin(m.clock*3)*.84:bat?.31*sin(m.clock*2):0;
+    if(m.type===6&&!safe&&!m.wind&&!m.recover&&m.timer>1.28&&d<4){
+     a=1.32;speed=2.86;
+    }
     let vx=speed*(dx*cos(a)-dz*sin(a)),vz=speed*(dz*cos(a)+dx*sin(a));
     if(bat&&m.rush){vx=m.dx*14;vz=m.dz*14}
     if(frozen)vx=vz=0;

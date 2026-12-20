@@ -4,14 +4,22 @@ Aventura de sobrevivência em primeira e terceira pessoa. Alfa para PC, teclado 
 
 [Jogar no Render](https://avesso-3d.onrender.com) · [Visão de produto e superprompt](SUPERPROMPT.md)
 
-## Alfa 0.7.0 • O manto das três luas
+## Alfa 0.8.0 • O rugido do vale
+
+Em **M**, escolha uma região e role até o **Caderno de caça**. Cinco desafios premiam o uso de magias diferentes, a pontaria com o arco, os saltos na gruta, a caça aos dois lobos no mesmo dia e a exploração da costa. No cooperativo, volte pelo Tear para guardar os feitos. Cada objetivo paga uma vez por mundo de origem. As duas vitórias de Duas estações precisam acontecer no mesmo mundo e no mesmo dia.
+
+Os guardiões dão pistas com o corpo e o som. Umbra sopra fogo, Neval expele gelo e o Vigia combina golpes com os dois braços. O chão se levanta depois do impacto. O espadachim se reposiciona depois do segundo corte. As vozes de dano, os rugidos e os efeitos de canalização são sintetizados pelo navegador.
+
+A névoa acompanha o bioma e a hora. Com WebGL, partículas de luz respeitam a profundidade das superfícies. No modo de compatibilidade, os rastros, as raízes e a onda são desenhados em geometria 3D com iluminação simplificada.
+
+## O manto das três luas
 
 Abra **M** para marcar um destino. A bússola mostra sua orientação, e o objetivo mostra a distância e a direção até o local escolhido. Regiões novas evitam vilas, construções e escavações de partidas anteriores. O atlas recalcula o destino mais próximo se uma região for deslocada.
 
 | Região | Centro em um mundo novo de semente 1154 | Desafio |
 |---|---|---|
 | Arquipélago das Conchas | X 158, Z 121 | Nade entre oito ilhas. Desvie da descarga da raia de âmbar, recolha coral com E e consiga pérolas dos caranguejos. Há araras e tartarugas nas praias. |
-| Bosque das Alturas | X −129, Z −107 | Umbra se esquiva, salta e prende o passo com raízes. Afaste-se do círculo marcado no solo para conquistar o selo. |
+| Bosque das Alturas | X −129, Z −107 | Umbra protege o selo entre cedros. Observe a corrida e escute o rugido. |
 | Pinhal de Neval | X −127, Z 151 | Espere o fim do salto, fuja do leque de sete estilhaços e recolha o coração de gelo. |
 | Gruta de Ônix | X 76, Z −133 | Entre pelo sul em X 76, Z −111. Siga o corredor iluminado até a câmara do Vigia. Salte a onda e desvie das três pedras. |
 
@@ -76,7 +84,7 @@ A semente **1154** tem a vila de Boa Aurora em **X −50, Z −50** e um lago em
 
 As runas já conhecidas no mundo continuam disponíveis. Faísca virou Tempestade, Brasa virou Bola de fogo e a cura de Seiva foi transferida para a nova runa Aurora. Para mirar Tempestade, Seiva e Vórtice, observe o anel no chão durante a carga.
 
-No prado, o espadachim antecipa o corte. Na mata, o morcego-rei mergulha e tem 32% de chance de agarrar o viajante ao acertar o bote. Ataque durante a subida para escapar. Nas rochas o golem de basalto sinaliza a pancada com um anel no solo. O chacal corre pelas dunas e a bruxa lança magia no brejo. Há no máximo duas espécies na vizinhança de 18 m de um novo surgimento. As regiões admitem visitantes raros. A fogueira ajuda a repelir criaturas.
+No prado, o espadachim antecipa o corte. Na mata, o morcego-rei mergulha e tem 32% de chance de agarrar o viajante ao acertar o bote. Ataque durante a subida para escapar. Nas rochas o golem de basalto ergue os braços antes da pancada. O chacal corre pelas dunas e a bruxa lança magia no brejo. Há no máximo duas espécies na vizinhança de 18 m de um novo surgimento. As regiões admitem visitantes raros. A fogueira ajuda a repelir criaturas.
 
 Em **Opções → Qualidade gráfica**, escolha Econômico, Equilibrado ou Alto. O primeiro limita a taxa a 30 quadros por segundo. Os dois últimos usam o mapa de sombras para iluminar a névoa entre os objetos, sob o sol ou a lua. O modo de compatibilidade sem WebGL simplifica a iluminação e a vegetação. A grama usa lotes de 6 metros, com densidade maior perto da câmera.
 
