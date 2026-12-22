@@ -3,8 +3,9 @@ const Voyage=(()=>{
  const {min,max,abs,hypot,sin,cos,round,floor}=Math;
  const roofs=['roof','slope','hip','valley','ridge','flatRoof'],stations=['forge','altar'];
  const gear={reedBow:'bow',tideBow:'bow',saber:'sword',winterBlade:'sword'};
- const wear=['glider','hook',...Object.keys(gear)];
- const items={
+ const sea=typeof Ocean==='undefined'?require('./ocean'):Ocean;
+ const wear=[...sea.wear,'glider','hook',...Object.keys(gear)];
+ const items={...sea.items,
   slope:['Meio telhado','Uma água de beiral a cumeeira. Gire com R e combine duas águas opostas.',{wood:3,fiber:1}],
   hip:['Canto externo','Junção convexa de duas águas. Gire a diagonal para fechar uma quina.',{wood:3,fiber:2}],
   valley:['Canto em L','Rincão para o canto interno de uma casa em L.',{wood:3,fiber:2}],
@@ -37,7 +38,7 @@ const Voyage=(()=>{
    w.names[k]=name;w.info[k]=desc;
    if(cost)w.recipes[k]=cost;
    if(roofs.includes(k)||stations.includes(k))w.build.push(k);else w.things.push(k);
-   if([...stations,...wear,'sail','mantle'].includes(k))w.advanced.push(k);
+   if(!['trident','fins','lung','headlamp'].includes(k)&&[...stations,'cell',...wear,'sail','mantle'].includes(k))w.advanced.push(k);
   }
   w.foods.push('roast','tonic');
  }
@@ -45,7 +46,7 @@ const Voyage=(()=>{
  const sites=[['sea',153,122,81],['grove',-135,-110,50],['snow',-123,143,55],['cave',83,-141,37]];
  // Um conjunto por região. Vilas e construções anteriores têm prioridade.
  function regions(seed,W,land,avoid=[]){
-  const cache=new Map(),period=544;
+  const cache=new Map(),period=sea.size;
   function site(k,i,j){
    const id=k+':'+i+','+j;
    if(cache.has(id))return cache.get(id);
@@ -82,10 +83,10 @@ const Voyage=(()=>{
    const dx=x-q.x,dz=z-q.z,d=hypot(dx,dz);
    let y=q.y;
    if(!q.k){
-    let bank=d-62;
+    let bank=min(d-62,base*3.4);
     for(const [u,v,r] of q.islands)bank=max(bank,r-hypot(u-dx,v-dz));
     bank+=(W.noise(x/9,z/9,seed+11)-.5)*4.6;
-    y=max(-5,min(3.3,bank*.292));
+    y=max(-16,min(3.3,bank*.292));
    }else if(q.k<3)y+=min(1,max(0,(d-14)/11))*(W.noise(x/9,z/9,seed+17)-.4)*3.7;
    const a=min(1,(q.r-d)/(q.k===3?13:19));
    return W.mix(base,y,a*a*(3-2*a));
@@ -100,6 +101,6 @@ const Voyage=(()=>{
   }
   return {zone,nearest,shape,cavern};
  }
- return {register,gear,wear,items,roofs,stations,regions,biomes};
+ return {sea,register,gear,wear,items,roofs,stations,regions,biomes};
 })();
 if(typeof module!=='undefined')module.exports=Voyage;

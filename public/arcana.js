@@ -346,7 +346,7 @@ const Arcana=(()=>{
    }
    if(m.type===15){
     burst(m,'storm',.57,3.2);say(p,'','call-15');
-    for(const v of players())if(v.swim&&W.distance(v,m)<3.2){hurt(v,b.hit);v.slow=1.35}
+    for(const v of players())if(v.swim&&!v.pilot&&!v.ward&&v.y>-4&&W.distance(v,m)<3.2){hurt(v,b.hit);v.slow=1.35}
     return;
    }
    if(m.type===8&&m.throwing){

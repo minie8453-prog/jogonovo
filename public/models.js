@@ -465,6 +465,8 @@ const Art=(()=>{
   for(let j=0;j<2;j++)g.log([-.066,.057+.046*j,-.099],[.066,.057+.046*j,-.099],.013,.013,brass,5);
  }
  function hero(g,col,step=0,swing=0,tool='hand',npc=false,pose={}){
+  const outfit=pose.outfit||{};
+  const gear=k=>{if(k)(typeof module!=='undefined'?require('./marine'):Marine).gear(g,k)};
   const c=coats[col]||coats[0],t=pose.time||0,air=pose.air||0,swim=pose.swim||0,stride=pose.stride??abs(step);
   const breath=.011*sin(2.83*t),turn=pose.turn||0,lift=pose.lift||0;
   const bob=.039*abs(step)+breath-.057*air-.04*swim,lean=-(stride*.107+.092*swing+.48*swim);
@@ -476,10 +478,17 @@ const Art=(()=>{
    g.log([j*.113,hip,0],k,.133,.098,0x353447,8,7);
    g.ball(...k,.106,.098,.108,0x42425c,7,7,4);
    g.log(k,foot,.096,.074,0x292639,8,7);
-   g.joint(foot,j*.09,-raise*.78,0,()=>g.piece('boots',shoe));
+   g.joint(foot,j*.09,-raise*.78,0,()=>{
+    g.piece('boots',shoe);
+    if(outfit.feet==='boots')gear('boots');
+    else if(outfit.feet)g.joint([0,-.034,.013],PI,swim?1.17:.04,0,()=>gear(outfit.feet));
+    if(outfit.legs)g.joint([0,.124,0],0,0,0,()=>gear('greaves'));
+   });
   }
   g.joint([0,hip,0],-.13*step+.32*turn,lean,-.045*step,()=>{
    g.joint([0,-.658,0],0,0,0,()=>g.piece('coat'+col,m=>body(m,c)));
+   if(outfit.body)g.joint([0,.244,-.021],0,0,0,()=>gear('mail'));
+   if(outfit.tank)g.joint([0,.264,.242],0,0,0,()=>gear(outfit.tank));
    const flutter=sin(t*4.2)*.037;
    for(let j=0;j<2;j++){
     const p0=[-.186,.52,.092],p1=[-.345,.495,.31],p2=[-.48-j*.05,.407+flutter+.055*j,.485+stride*.14];
@@ -489,6 +498,7 @@ const Art=(()=>{
    }
    g.joint([0,.766+breath*.46,-.014],.105*sin(t*.89)+.086*step-.24*turn,.042*sin(1.5*t)+.046-.09*lift,-.06+.023*cos(t),()=>{
     g.piece('face'+npc,m=>head(m,npc));
+    if(outfit.head)g.joint([0,.134,-.029],0,0,0,()=>gear(outfit.head),1.13);
     const blink=1-.954*max(0,1-abs(t%3.76-1.8)/.112);
     g.joint([0,0,0],0,0,0,()=>{
      if(blink<.997)g.axes[1]=mul(g.axes[1],blink);

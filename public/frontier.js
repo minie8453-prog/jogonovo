@@ -15,7 +15,7 @@ function Frontier(seed,W,protectedAreas=[]){
   const first=!i&&!j;
   if(!first&&hash(i,j,seed+814)<.31)return null;
   const x=i*272-54+round(hash(i,j,seed+4312)*18),z=j*272+(first?-68+round(hash(i,j,seed+358)*21):round(106*hash(i,j,seed+54))-53);
-  if(keep(x,z)<.99)return null;
+  if(keep(x,z)<.99||W.ocean?.shore(x,z)<42)return null;
   const name=['Pedra Alta','Ipê Velho','Sereno','Forja do Vale','Boa Aurora','Folha de Ouro'][floor(6*hash(i,j,seed+534))];
   const v={x,z,y:2.55+2.72*hash(i,j,seed+444),name,style:floor(hash(i,j,seed+795)*3)};
   if(villages.size>90)villages.clear();

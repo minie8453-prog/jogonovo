@@ -88,3 +88,10 @@ section,#info,#prompt:not(:empty),#tips,#objective:not(:empty),#direction{border
 @media(max-width:920px){#tips{display:none}#info{bottom:107px;font-size:12px}#direction{top:4px;font-size:12px}.main{left:5%;width:38vw}nav{width:100%}}
 @media(max-width:700px){.main{width:min(84vw,350px);left:50%;top:53%;transform:translate(-50%,-50%)}h1{font-size:16vw}#lobby{background:#081e2982}.cards{grid-template-columns:1fr}#direction,#info{display:none}#vitals{width:145px}.top{left:8px;right:8px;top:8px}.slot{width:43px;height:48px}.slot .ico{width:26px}#objective{right:8px;max-width:160px}#prompt{width:max-content;max-width:96%}#version{font-size:9px}#panel{padding:15px}.stack .pair{flex-wrap:wrap}}
 
+
+.seaBelt,.seaBelt>div{display:flex;align-items:center;gap:14px}
+.seaBelt{padding:10px 16px;background:linear-gradient(105deg,#0e2c3af2,#021b27ed);border:1px solid #95f3ff63;border-radius:12px;color:#e6fff7;white-space:nowrap;font-weight:650;font-size:14px;box-shadow:0 6px 24px #021a2575}
+.seaBelt>div+div{border-left:1px solid #b3e2f247;padding-left:14px}
+.seaBelt small{display:block;color:#89dfe6;margin-bottom:3px;font-weight:500}
+.seaBelt .ico{width:24px;height:24px;color:#9bf7ff}
+.seaChart .eyebrow{color:#84e1de}

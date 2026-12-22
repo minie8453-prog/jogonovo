@@ -31,7 +31,8 @@ function Soft3D(canvas,transparent=false){
   const {eye,look,right,up,focal,sun,horizon,light,day,dusk,time,fires,rain}=e;
   const hw=width*.5,hh=height*.5,fx=focal[0]*hw,fy=focal[1]*hh;
   const [ex,ey,ez]=eye,[rx,,rz]=right,[ux,uy,uz]=up,[vx,vy,vz]=look,[lx,ly,lz]=sun;
-  const [hr,hg,hb]=horizon.map((v,i)=>v*.5+(e.veil||horizon)[i]*.5);
+  const [below,lightPower,cavern]=e.diveInfo||[0,0,0],dim=min(1,below/46);
+  const [hr,hg,hb]=below?[.02,.46-.41*dim,.58-.48*dim]:horizon.map((v,i)=>v*.5+(e.veil||horizon)[i]*.5);
   let sunZ=vx*lx+vy*ly+vz*lz,sunX=hw+fx*(lx*rx+lz*rz)/sunZ,sunY=hh-fy*(lx*ux+ly*uy+lz*uz)/sunZ;
   const radius=fy*.061;
   const lobby=e.dist===94;
@@ -183,6 +184,11 @@ function Soft3D(canvas,transparent=false){
     }
     let fog=(mode===1||mode===4||mode===13)?0:max(0,min(1,(sqrt(X*X+Y*Y+Z*Z)/e.dist-.19)*1.24));
     fog=min(1,fog*fog*(3-2*fog)*(1+rain*.42));
+    if(below&&!water){
+     const rad=max(.01,sqrt(X*X+Y*Y+Z*Z)),shine=lightPower?max(0,min(1,(a/rad-.68)*3.15))/(1+rad*rad*.012):0;
+     const energy=mode===2?1:(1-.85*dim)*(1-.71*cavern)+shine;
+     red*=energy*.78;green*=energy;blue*=energy*1.18;fog=min(.98,rad*(.029+dim*.026));
+    }
     let color=pack(red+(hr-red)*fog,green+(hg-green)*fog,blue+(hb-blue)*fog);
     if(mode===8){
      const r=red/max(.001,R),g=green/max(.001,G),b=blue/max(.001,B);
@@ -217,7 +223,7 @@ function Soft3D(canvas,transparent=false){
   }
   if(reuse&&cached){pixels.set(cached.pixels);depth.set(cached.depth)}
   else{
-   for(let b of buffers)if(b.show)batch(b.data);
+   for(let b of buffers)if(b.show){batch(b.data);if(b.water)batch(b.water.data)}
    if(!transparent){
     if(!cached)cached={pixels:pixels.slice(),depth:depth.slice()};
     else{cached.pixels.set(pixels);cached.depth.set(depth)}

@@ -58,6 +58,7 @@ const Grimoire=(()=>{
  }
  function hud(g){
   const p=g.p,h=$('spellHUD');
+  if(p.swim){h.hidden=true;return}
   if(p.tool==='bow'&&!g.part){
    h.hidden=false;
    const hint=!p.bag.arrow?'C → Armas • Fabrique flechas':p.pull?'Solte para disparar':'Segure para mirar';

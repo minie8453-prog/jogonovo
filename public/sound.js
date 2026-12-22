@@ -137,6 +137,15 @@ function ForestSound(){
    return;
   }
   switch(name){
+   case 'power':tone(91,223,.55,.11);tone(217,453,.41,.076,.18);return;
+   case 'alarm':tone(428,367,.29,.085);tone(428,367,.29,.085,.39);return;
+   case 'wetHit':tone(125,45,.25,.15);wash(560,86,.31,.39);return;
+   case 'lance':wash(284,1104,.21,.36);tone(230,78,.14,.08);return;
+   case 'ward':tone(114,453,.66,.107);wash(835,144,.7,.31);tone(246,819,.48,.061,.063);return;
+   case 'harpoon':tone(634,128,.13,.109,0,'triangle');wash(2160,220,.35,.33);tone(222,75,.22,.086,.04);return;
+   case 'hatch':tone(131,58,.16,.14);wash(611,106,.47,.44,.07);return;
+   case 'ping':tone(979,1004,.66,.069);tone(982,1008,.72,.028,.23);return;
+   case 'sonar':tone(130,55,.43,.153);tone(656,391,.92,.072);tone(643,344,.79,.035,.17);return;
    case 'roar-fire':case 'roar-ice':{
     const ice=name==='roar-ice';
     voice(ice?123:89,ice?344:223,ice?224:128,1.23,.36,[478,962,1672],.32);
@@ -224,6 +233,21 @@ function ForestSound(){
  function ambient(t,rainfall,day,g,rainVolume=55){
   if(!vol||ac.state!=='running')return;
   let player=g?.p;
+  if(player?.dive){
+   rain.setTargetAtTime(0,ac.currentTime,.16);
+   breeze.setTargetAtTime(.013,ac.currentTime,.16);
+   brook.setTargetAtTime(.078,ac.currentTime,.2);
+   if(t>foot){
+    const drive=player.pilot&&player.battery>0;
+    foot=t+(drive?.56:2.32);
+    if(drive)tone(71,player.moving?98:70,.82,.036);
+    else{
+     wash(259,446,1.13,.068);
+     for(let i=0;i<5;i++)tone(245+i*25,477+i*46,.111,.019,.78+i*.087);
+    }
+   }
+   return;
+  }
   if(player&&t>cry){
    cry=t+1.9+Math.random()*2.2;
    const herd=[...(g.mobs||[]),...(g.animals||g.sim?.animals||[])].filter(m=>m.hp>0&&World.distance(player,m)<21);

@@ -67,9 +67,10 @@ const key=(x,z)=>x+','+z;
 const distance=(a,b)=>hypot(a.x-b.x,a.z-b.z);
 const SIZE=24;
 V.register({names,recipes,info,build,advanced,things,foods});
-function make(seed,protectedAreas=[],avoid=[]){
+function make(seed,protectedAreas=[],avoid=[],shelters=[]){
+ const ocean=V.sea.map(seed,{hash,noise,mix},shelters);
  const makeFrontier=typeof Frontier==='undefined'?require('./frontier'):Frontier;
- const land=makeFrontier(seed,{hash,noise,clamp,mix,key,ease},protectedAreas);
+ const land=makeFrontier(seed,{ocean,hash,noise,clamp,mix,key,ease},protectedAreas);
  const regions=V.regions(seed,{hash,noise,mix},land,avoid);
  const cache=new Map();
  function river(x,z){
@@ -79,6 +80,12 @@ function make(seed,protectedAreas=[],avoid=[]){
  function biome(x,z){
   const d=hypot(x,z);
   if(d<27)return 0;
+  if(d>162){
+   const coast=ocean.coast(x,z),k=coast.k;
+   if(k===1)return 2;
+   if(k===2)return 1;
+   if(k===3)return 3;
+  }
   const t=noise(x/65+9,z/65,seed+41),m=noise(x/58,z/58,seed+77);
   if(t>.68)return 3;
   if(t<.33)return 2;
@@ -99,7 +106,7 @@ function make(seed,protectedAreas=[],avoid=[]){
   const h=mix(1.4,1.4+a*a*11+(b-.45)*1.9+max(0,noise(x/80,z/80,seed+9)-.5)*25,ease(clamp((d-7)/38,0,1)));
   const hill=land.mountain(x,z);
   const level=r<0?max(-3.5,r*.55):min(h+hill,.29*r+max(0,r-5)*.19+hill*ease(clamp((r-3)/19,0,1)));
-  return regions.shape(x,z,land.shape(x,z,level));
+  return regions.shape(x,z,ocean.floorAt(x,z,land.shape(x,z,level)));
  }
  // Só os vértices modificados entram no arquivo do mundo.
  // Cada par registra profundidade atual e a maior já extraída, em passos de 50 cm.
@@ -343,7 +350,7 @@ function make(seed,protectedAreas=[],avoid=[]){
   }
   return {k:'ground',d,kind,label,col,mat,fill};
  }
- function wet(x,z){return (regions.zone(x,z)?.k===0||river(x,z)<.48)&&height(x,z)<0}
+ function wet(x,z){return (regions.zone(x,z)?.k===0||river(x,z)<.48||ocean.shore(x,z)<2)&&height(x,z)<0}
  function groundRay(p,reach=5.6){
   const dx=sin(p.yaw),dz=-cos(p.yaw),slope=Math.tan(p.pitch);
   const step=.083*cos(p.pitch);let x,z,y;
@@ -425,6 +432,12 @@ function make(seed,protectedAreas=[],avoid=[]){
      continue;
     }
    }
+   if(hypot(x,z)>160&&!area){
+    const height=natural(x,z),k=ocean.coast(x,z).k;
+    if(height<.04)continue;
+    if(height<1.2&&ocean.shore(x,z)<14){if(a<.09)add('shell',x,z,{h:.64});continue}
+    if(k&&a<(k===2?.24:.14)){add('tree',x,z,{form:['','snow','grove','palm'][k],h:k===3?6:12});continue}
+   }
    const grove=noise(x/16,z/16,seed+752),rock=noise(x/13,z/13,seed+431);
    const growth=clamp((grove-.285)*1.32,0,.82)*[.79,1,.74,.32,.71][b];
    const outcrop=rocky(x,z),green=b===0||b===1||b===4;
@@ -453,7 +466,7 @@ function make(seed,protectedAreas=[],avoid=[]){
    for(let j=floor((z-r)/SIZE);j<=floor((z+r)/SIZE);j++)
     for(let n of chunk(i,j))if((x-n.x)**2+(z-n.z)**2<=r*r)fn(n);
  }
- return {regions,seed,land,rocky,biome,river,elev:surfacePoint,plane,height,local,shell,bounds,inside,layerAt,fine,amount,scoop,chunk,near,cache,apply,edit,depth,natural,layer,wet,groundRay,stamp:(x,z)=>dirty.get(key(x,z))||0};
+ return {ocean,regions,seed,land,rocky,biome,river,elev:surfacePoint,plane,height,local,shell,bounds,inside,layerAt,fine,amount,scoop,chunk,near,cache,apply,edit,depth,natural,layer,wet,groundRay,stamp:(x,z)=>dirty.get(key(x,z))||0};
 }
 function player(name='Nico',color=0){
  return {name,color,x:0,y:1.4,z:0,yaw:0,pitch:-.415,vy:0,hp:100,food:90,energy:100,xp:0,bag:{fruit:2},tool:'hand',seen:[0],home:[0,0],walk:0,cd:0,immune:4,swim:false};
@@ -463,7 +476,7 @@ function validSoil(obj){
  return !obj||typeof obj==='object'&&!Array.isArray(obj)&&Object.entries(obj).every(([id,q])=>/^(-?\d+\.\d{3},-?\d+\.\d{3},-?\d+\.\d{3}|-?\d+,-?\d+|-?\d+\.\d{3},-?\d+\.\d{3})$/.test(id)&&Array.isArray(q)&&q.length===2&&q[0]<=q[1]&&q.every(v=>Number.isInteger(v)&&v>=0&&v<=24));
 }
 function fresh(seed,title,name,color){
- return {seed,title,avoid:[],victories:{},protectedAreas:[],p:player(name,color),cut:{},soil:{},base:{},time:210,rain:0,weather:85+hash(seed,12)*165,day:1};
+ return {seed,title,shelters:[],avoid:[],victories:{},protectedAreas:[],p:player(name,color),cut:{},soil:{},base:{},time:210,rain:0,weather:85+hash(seed,12)*165,day:1};
 }
 const enough=(p,cost)=>Object.entries(cost).every(([k,v])=>(p.bag[k]||0)>=v);
 function pay(p,cost){for(let k in cost)p.bag[k]-=cost[k]}

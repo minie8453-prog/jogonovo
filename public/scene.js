@@ -4,12 +4,14 @@ function Scene(canvas){
  const Atlas=typeof module!=='undefined'?require('./atlasart'):AtlasArt;
  const Out=typeof module!=='undefined'?require('./outlands'):Outlands;
  const Wild=typeof module!=='undefined'?require('./wildlife'):Wildlife;
+ const MarineArt=typeof module!=='undefined'?require('./marine'):Marine;
+ const Oceanic=World.V.sea;
  const gpu=GPU.create(canvas);
  const {hash,clamp,mix,distance,SIZE}=World;
  const {Mesh,tint,blend,add,mul,unit,cross}=Art;
  const {PI,sin,cos,min,max,abs,sqrt,hypot,floor}=Math;
  const TAU=PI*2,palette=[0x66853d,0x30573c,0x536c62,0xb57545,0x37694f];
- const changing=new Mesh(330000),hands=new Mesh(45000),region=new Mesh(330000);
+ const changing=new Mesh(330000),hands=new Mesh(45000),region=new Mesh(330000),waterMesh=new Mesh(36000);
  let turn=0,spin=0;
  let chunks=new Map(),lastQuality,lastWorld,wet=0,still,revision='';
  function clear(){doors.clear();clearGrass();for(let b of chunks.values())gpu.dispose(b);chunks.clear()}
@@ -101,7 +103,7 @@ function Scene(canvas){
   return true;
  }
  function terrain(w,cx,cz,s,detail,viewer,low,treeRange){
-  const g=region.reset(),X=cx*SIZE,Z=cz*SIZE;
+  const water=waterMesh.reset(),g=region.reset(),X=cx*SIZE,Z=cz*SIZE;
   const rockColor=new Map();
   // Só as faces que atravessam a divisa entre estratos precisam de recorte.
   function digFace(tri,col){
@@ -141,6 +143,9 @@ function Scene(canvas){
     const tone=area.k===0?(bed<1.53?0xd4b57e:0x65925e):area.k===1?0x396149:area.k===2?0xbaccdb:0x635c6b;
     c=blend(c,tone,clamp((area.r-d)/9,0,.91));
    }
+   if(bed<-.14)c=blend(c,bed< -26?0x182c44:bed< -8?0x43817e:0xb2b58a,.86);
+   else if(bed<1.1&&w.ocean.shore(x,z)<11)c=blend(c,0xe4c891,.87);
+   else if(bed>1.1&&hypot(x,z)>165&&w.ocean.coast(x,z).k===1)c=blend(c,0xc6e0ef,.76);
    return {p:[x,h,z],q:[x,bed,z],c:tint(c,.834+.291*l),dug:w.depth(x,z)>0,bed};
   }));
   for(let i=0;i<12;i++)for(let j=0;j<12;j++){
@@ -149,7 +154,7 @@ function Scene(canvas){
    const col=blend(a.c,c.c,.5),cut=a.dug||b.dug||c.dug||d.dug;
    if(w.local(x,z)){
     w.shell(x-1,z-1,tri=>digFace(tri,col));
-    for(const tri of [[a,c,b],[a,d,c]])if(tri.some(q=>q.bed<.027))waterFace(g,tri.map(q=>q.q));
+    for(const tri of [[a,c,b],[a,d,c]])if(tri.some(q=>q.bed<.027))waterFace(water,tri.map(q=>q.q));
     continue;
    }
    if(w.fine(x,z)){
@@ -164,7 +169,7 @@ function Scene(canvas){
       if(!strata(g,w,tri,col))g.tri(...tri,col,8);
      }
     }
-    for(const tri of [[a,c,b],[a,d,c]])if(tri.some(q=>q.bed<.027))waterFace(g,tri.map(q=>q.q));
+    for(const tri of [[a,c,b],[a,d,c]])if(tri.some(q=>q.bed<.027))waterFace(water,tri.map(q=>q.q));
     continue;
    }
    for(const tri of [[a,c,b],[a,d,c]]){
@@ -172,8 +177,10 @@ function Scene(canvas){
      g.tri(tri[0].p,tri[1].p,tri[2].p,col,y<.67||w.rocky(x,z)?(y<.67?19:21):16+t);
      for(let v=0;v<3;v++)g.data.set(tri[v].c,g.size-24+10*v);
     }
-    if(tri.some(v=>v.bed<.027))waterFace(g,tri.map(v=>v.q));
+    if(tri.some(v=>v.bed<.027))waterFace(water,tri.map(v=>v.q));
    }
+   if(!cut&&y<-.55&&detail&&!w.ocean.roof(x,z,2)&&hypot(x-viewer.x,z-viewer.z)<(low?23:44)&&(!low||r<.64))
+    MarineArt.garden(g,x,w.height(x,z),z,r,hash(x,z,578+w.seed),!low||r<.53);
    if(cut||w.land.precinct(x,z,14)||!detail||y<.042||s.base['g'+World.key(Math.round(x/3),Math.round(z/3))])continue;
    const green=tint(col,.757+r*.237);
    if(t===3||y<.67){
@@ -208,7 +215,9 @@ function Scene(canvas){
     g.gem(n.x,n.y+.23*size,n.z,size,size*.85,size,({crystal:0x66bfcc,shop:0xbd714c,shell:0xcc6445,copperRock:0x896657})[n.k]||0x777d7d);
    }
   }
-  return gpu.upload(g.a);
+  const block=gpu.upload(g.a);
+  if(water.a.length)block.water=gpu.upload(water.a);
+  return block;
  }
  // Pequenos lotes independentes do terreno evitam reconstruir árvores ao mudar o nível de detalhe.
  const grass=new Map(),doors=new Map();
@@ -450,7 +459,7 @@ function Scene(canvas){
       const h=y-n.y,d=hypot(n.x-x,n.z-z);
       if(n.k==='cottage'&&d<3.6&&h<5.7||n.k==='tree'&&h<7&&d<(h>1.8?2.5:.48)||n.k==='shop'&&d<1.7&&h<3)blocked=true;
      });
-     if(w.regions.cavern(x,z)?.wall||y>(w.regions.cavern(x,z)?.ceiling??Infinity)||blocked||w.inside(x,y-.32,z)||game.sim.ground(x,z,y-.32)>y||Object.values(s.base).some(b=>(World.panels.includes(b.k)&&!b.open||World.roofs.includes(b.k))&&hypot(b.x-x,b.z-z)<1.53&&b.y+b.h>y))break;
+     if(w.regions.cavern(x,z)?.wall||y>(w.regions.cavern(x,z)?.ceiling??Infinity)||blocked||w.inside(x,y-.32,z)||(p.dive?w.ocean.blocked(x,y,z,.26)||y>-.08:game.sim.ground(x,z,y-.32)>y)||Object.values(s.base).some(b=>(World.panels.includes(b.k)&&!b.open||World.roofs.includes(b.k))&&hypot(b.x-x,b.z-z)<1.53&&b.y+b.h>y))break;
      eye=[x,y,z];armLength=a;
     }
     if(armLength<1.15){eye=[p.x,p.y+1.55,p.z];third=false}
@@ -479,7 +488,7 @@ function Scene(canvas){
     }
     if(b){b.near=d<42;b.show=show;buffers.push(b)}
    }
-   if(opt.grass!==false)pasture(w,s,eye,yaw,quality,ratio,buffers);
+   if(!p.dive&&opt.grass!==false)pasture(w,s,eye,yaw,quality,ratio,buffers);
    const area=w.regions.zone(p.x,p.z);
    game.lands??=w.regions.nearest(p.x,p.z);
    if(!game.focus||distance(p,game.focus)>100){game.focus={x:p.x,z:p.z};game.lands=w.regions.nearest(p.x,p.z)}
@@ -567,11 +576,20 @@ function Scene(canvas){
     }
    }
    Atlas.spells(dyn,game,t,fires);
+   MarineArt.life(dyn,game,t,low);
    for(let v of [third?p:null,game.other])if(v&&distance(p,v)<72){
     if(!v.swim&&v.y-w.height(v.x,v.z)<.1)shade(dyn,v.x,v.z,.59,w.height,palette[w.biome(v.x,v.z)]);
+    if(v.pilot){
+     dyn.place(v.x,v.y+1.55,v.z,v.yaw);
+     dyn.joint([0,0,0],0,.33*(v.pitch||0),.046*sin(1.72*t),()=>MarineArt.pod(dyn,t,Oceanic.powered(v)));continue;
+    }
     dyn.place(v.x,v.y,v.z,v.yaw);
     const q=Motion.pose(v===p?game.motion:game.remoteMotion,v,t);
-    Art.hero(dyn,v.color,q.step,q.swing,q.k,false,q);
+    q.outfit=v.outfit;q.dark=v.dark;
+    if(v.dive){
+     q.swim=1;q.air=0;q.wrist=null;
+     dyn.joint([0,1.34,.518],0,-1.14+(v.pitch||0)*.61,0,()=>dyn.joint([0,-.76,0],0,0,0,()=>Art.hero(dyn,v.color,sin(t*6)*.79,0,'hand',false,q)));
+    }else Art.hero(dyn,v.color,q.step,q.swing,v.swim?'hand':q.k,false,q);
    }
    for(let a of game.motion?.particles||[]){
     const age=game.motion.clock-a.start,r=.053*(1-age/a.life);
@@ -580,7 +598,7 @@ function Scene(canvas){
 
    }
   }
-  if(!lobby&&wet>.04&&!w.regions.cavern(p.x,p.z)?.ceiling&&w.regions.zone(p.x,p.z)?.k!==2){
+  if(!lobby&&!p.dive&&wet>.04&&!w.regions.cavern(p.x,p.z)?.ceiling&&w.regions.zone(p.x,p.z)?.k!==2){
    // Salpicos posicionados no chão e ondulações no rio, com oclusão 3D.
    dyn.place();
    const centerX=Math.round(p.x/9)*9,centerZ=Math.round(p.z/9)*9;
@@ -617,7 +635,7 @@ function Scene(canvas){
   const phase=moon?0:clamp(.94+alt*6,0,1);
   const light=tint(blend([.37,.55,.99],blend([1.17,1.067,.863],[1.72,.884,.454],dusk),phase),(.65+day*.39)*(1-wet*.72)*clamp(abs(alt+.12)*9,.05,1));
   // Pólen e poeira flutuam em coordenadas do mundo, ocultados pela profundidade.
-  if(!lobby&&wet<.77&&!s.base['r'+World.key(Math.round(p.x/3),Math.round(p.z/3))]){
+  if(!lobby&&!p.dive&&wet<.77&&!s.base['r'+World.key(Math.round(p.x/3),Math.round(p.z/3))]){
    const motes=low?48:high?176:112;
    dyn.place();
    const wrap=(d,v)=>d+v-18*floor((d+v+9)/18);
@@ -647,6 +665,17 @@ function Scene(canvas){
      arm.ball(x,y,z,.098,.115,.111,0xcd8e62);
      for(let i=0;i<4;i++)arm.ball(x-.064+i*.042,y+.046,z-.057,.031,.065,.044,0xe8b080);
     }
+   }else if(p.swim&&!game.part&&game.sim.sea){
+    const tool=game.sim.sea.weapon(p),f=p.seaCD||0;
+    if(p.pilot){
+     for(const j of [-1,1]){
+      arm.thread([[.58*j,-.36,-.52],[.636*j,-.316,-.57],[.717*j,-.068,-.627],[.693*j,.276,-.636],[.413*j,.437,-.649]],[.044,.046,.036,.029,.031],0x172f44,8);
+      arm.log([.21*j,-.436,-.63],[.6*j,-.368,-.573],.046,.043,0xcb8132,8);
+     }
+    }else if(tool){
+     const spear=tool==='trident',u=spear?sin(PI*min(1,f/.57))**4:0;
+     arm.joint([.235-.081*u,-.238+.014*sin(3*t)+.073*u,-.33-.395*u+(spear?0:.088*max(0,f-.72))],-.113,.096,-.19,()=>MarineArt.gear(arm,tool,t),.69);
+    }
    }else if(!p.swim&&!game.part&&q.k!=='hand'){
     if(!opt.low)Motion.trail(arm,q,ratio);
     Art.implement(arm,q.k,q.xyz,q.rot,q.k==='sword'?.84:1,t,q);
@@ -657,7 +686,9 @@ function Scene(canvas){
   const hue=lobby?0xffbe83:zone===1?0x7de4ba:zone===2?0x9fcfff:zone===3?0x7773a1:
    [0x9fd6ce,0x86d4bc,0xacccf2,0xffcd96,0x80dacf][w.biome(p.x,p.z)]||0xa2d5e9;
   const veil=blend(blend(blend(0x484782,hue,day),0xffad8d,dusk*.79),0x788aa4,wet*.73);
-  const env={veil,eye,look,right,up,sun,horizon,day,dusk,phase,light,shafts:lobby||low||opt.rays===false?0:high?11:6,dist:lobby?94:horizonRange,center:lobby?[0,0,-4]:[p.x,p.y,p.z],rain:wet,focal:[f/ratio,f],time:t,lit:!low&&opt.shadows!==false,fires};
+  const dive=!lobby&&eye[1]<-.035&&w.wet(eye[0],eye[2])?max(.1,-eye[1]):0;
+  const diveInfo=[dive,!lobby&&Oceanic.lit(p)?p.pilot?2:1:0,dive&&w.ocean.cave(...eye)?1:0];
+  const env={diveInfo,veil,eye,look,right,up,sun,horizon,day,dusk,phase,light,shafts:lobby||low||opt.rays===false?0:high?11:6,dist:lobby?94:horizonRange,center:lobby?[0,0,-4]:[p.x,p.y,p.z],rain:wet,focal:[f/ratio,f],time:t,lit:!low&&opt.shadows!==false,fires};
   gpu.render(env,buffers,dyn.a,arm.a,dyn.halos,arm.halos);
   return {rain:wet,day,dusk,loaded:chunks.size,env};
  }

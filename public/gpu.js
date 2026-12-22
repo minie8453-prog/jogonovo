@@ -19,7 +19,12 @@ void main(){
   P.x+=wave*strength*(1.+rain*.85);
   P.z+=.37*wave*strength;
  }
- if(mat==1.||mat==4.||mat==13.)P.y+=.027*sin(P.x+time)*cos(P.z*1.8+time);
+ if(mat==1.||mat==4.||mat==13.){
+  float openSea=smoothstep(2.4,22.,color.r);
+  float swell=.37*sin(P.x*.28+P.z*.17+time*1.43)+.18*sin(P.z*.59-P.x*.18+time*1.94);
+  P.y+=smoothstep(.0,.81,color.r)*(.044*sin(P.x*.72+time)*cos(P.z*.82+time)+swell*openSea*(1.+rain*.68));
+ }
+ if(mat==22.)P.x+=.073*sin(P.y*1.6+P.z+time*1.16);
  vec3 delta=P-eye;
  vec3 axis=normalize(cross(vec3(0,1,0),sun));
  vec3 q=P-center;
@@ -59,7 +64,7 @@ const fs=`
 precision highp float;
 varying vec3 P,N,C,S;
 varying float M;
-uniform vec3 eye,sun,light,horizon,veil;
+uniform vec3 eye,sun,light,horizon,veil,diveInfo,look;
 uniform float pass,time,dist,day,dusk,phase,rain,lit,shafts;
 uniform vec3 center;
 uniform sampler2D shade;
@@ -109,6 +114,7 @@ void main(){
  }
  vec3 base=C;
  bool water=material==1.||material==4.||material==13.;
+ float alpha=1.;
  float shine=0.;
  if(water){
   float depth=max(0.,C.r);
@@ -118,7 +124,8 @@ void main(){
   float shimmer=sin(P.z*14.+w*8.+time*2.+r*1.1);
   float f=pow(1.-abs(normalize(v).y),3.);
   vec3 mirror=mix(horizon,vec3(.49,.632,.675),.32);
-  base=mix(vec3(.26,.515,.452),vec3(.069,.247,.305),smoothstep(.06,1.77,depth+.14*w));
+  float openSea=smoothstep(2.4,22.,depth);
+  base=mix(vec3(.13,.76,.692),vec3(.03,.424,.53),smoothstep(.12,5.4,depth+.14*w));
   base=mix(base,mirror,.071+.536*f);
   base+=vec3(.041,.077,.061)*smoothstep(.53,.86,w*.55+r*.31+shimmer*.14);
   vec3 normalW=normalize(vec3((w-.5)*.218,1.,shimmer*.078+(r-.4)*.095));
@@ -127,7 +134,10 @@ void main(){
   float wave=depth+(w-.5)*.146+.041*shimmer+.041*sin(1.82*time+P.x*2.);
   float edge=1.-smoothstep(.028,.111,wave);
   float lace=(1.-smoothstep(.009,.032,abs(wave-.145)))*smoothstep(.23,.68,r);
-  float foam=max(edge*(.62+.37*r),lace);
+  float crest=sin(depth*9.7+time*2.57+1.6*w+P.x*.094);
+  float strand=smoothstep(.67,.98,crest+.34*r)*(1.-smoothstep(.16,1.52,depth));
+  float foam=max(max(edge*(.62+.37*r),lace),max(strand,.73*openSea*smoothstep(.364,.619,P.y)*smoothstep(.35,.72,r)));
+  alpha=mix(.36+.36*f,.97,smoothstep(0.,5.,depth))+foam*.53;
   base=mix(base,vec3(.882,.939,.851),foam);
   n=normalW;
  }
@@ -210,12 +220,45 @@ void main(){
  rgb=rgb*(1.048-.147*rain)+vec3(.008,.014,.021);
  rgb=mix(rgb,airColor,fog);
  if(shafts>.5&&lit>.5&&ds>.62&&material!=2.)rgb+=scattering(-v/ds,ds)*(1.-.68*fog);
- gl_FragColor=vec4(rgb,1.);
+ if(diveInfo.x>.0){
+  float dim=smoothstep(3.,46.,diveInfo.x),cave=diveInfo.z;
+  float sunlit=(.12+.88*day)*(1.-.89*cave);
+  float above=max(dot(-v/ds,sun),0.);
+  vec3 mistColor=mix(vec3(.027,.493,.567),vec3(.008,.041,.112),dim);
+  mistColor*=.32+.68*sunlit;
+  vec2 uv=P.xz+P.y*vec2(.31,.19);
+  float warp=fieldNoise(uv*.91+time*.34);
+  vec2 tex=uv*2.61+1.53*warp+vec2(.69,-.51)*time;
+  float line=abs(sin(tex.x+sin(tex.y*.6))+cos(tex.y+sin(tex.x+.36*time)));
+  float caustic=pow(1.-min(line,1.),8.)*.62;
+  vec3 sunbeam=vec3(.26,.81,.921)*sunlit*(1.-dim);
+  if(water){
+   rgb=mix(vec3(.044,.267,.36),vec3(.54,.98,.99),.36*warp+.58*above)*(.25+.75*day);
+   rgb+=vec3(.7,.97,.99)*pow(above,42.);alpha=1.;
+  }else if(material!=2.){
+   rgb=rgb*mix(vec3(.83,1.,1.06),vec3(.13,.28,.46),dim)*(.22+.78*sunlit);
+   rgb+=caustic*sunbeam*(base+.3)*max(n.y,0.);
+  }
+  float cone=smoothstep(diveInfo.y>1.5?.64:.819,.992,dot(-v/ds,look));
+  float lamp=diveInfo.y>0.?cone*smoothstep(.4,2.3,ds)*(diveInfo.y>1.5?2.6:1.84)/(1.+ds*ds*(diveInfo.y>1.5?.009:.024)):0.;
+  if(!water&&material!=2.)rgb+=base*vec3(.87,.984,1.)*lamp*(.26+.74*max(0.,dot(n,v/ds)));
+  rgb/=1.+max(vec3(0.),rgb-.78)*.86;
+  float falloff=ds*(.032+.044*dim+.018*cave);
+  vec3 transmission=exp(-falloff*vec3(1.57,1.08,.99));
+  rgb=mix(mistColor,rgb,transmission);
+  vec2 ray=(P.xz+P.y*vec2(.36,-.22))*.067;
+  float shaftsW=fieldNoise(ray+time*.029)*fieldNoise(ray*4.1-vec2(.08,.0)*time);
+  rgb+=sunbeam*shaftsW*.47*smoothstep(.0,13.,ds)*(.44+.56*above);
+  rgb+=vec3(.047,.122,.154)*lamp*(1.-transmission.b);
+ }else if(diveInfo.y>.0&&material!=2.){
+  rgb+=base*smoothstep(.824,.998,dot(-v/ds,look))/(1.+ds*ds*.029);
+ }
+ gl_FragColor=vec4(rgb,alpha);
 }`;
 const skyV=`attribute vec2 v;varying vec2 uv;void main(){uv=v;gl_Position=vec4(v,.99999,1.);}`;
 const skyF=`precision highp float;
 varying vec2 uv;
-uniform vec3 sun,up,right,look,horizon;
+uniform vec3 sun,up,right,look,horizon,diveInfo;
 uniform vec2 focal;
 uniform float time,day,dusk,rain;
 uniform vec3 eye,center;
@@ -233,6 +276,11 @@ float cloud(vec2 q){
 }
 void main(){
  vec3 ray=normalize(look+up*uv.y/focal.y+right*uv.x/focal.x);
+ if(diveInfo.x>0.){
+  float dim=smoothstep(3.,46.,diveInfo.x);
+  vec3 sea=mix(vec3(.027,.493,.567),vec3(.008,.041,.112),dim);
+  gl_FragColor=vec4(sea*(.32+.68*(.12+.88*day)*(1.-.89*diveInfo.z)),1.);return;
+ }
  float h=max(.001,ray.y),s=clamp(dot(ray,sun),0.,1.);
  vec3 zen=mix(vec3(.022,.038,.124),vec3(.046,.394,.772),day);
  zen=mix(zen,vec3(.205,.151,.432),dusk*.77);
@@ -310,7 +358,7 @@ function create(canvas){
   let b=reuse||{v:gl.createBuffer()};
   b.n=a.length/10;gl.bindBuffer(AB,b.v);gl.bufferData(AB,a instanceof Float32Array?a:new Float32Array(a),reuse?gl.DYNAMIC_DRAW:gl.STATIC_DRAW);return b;
  }
- function dispose(b){gl.deleteBuffer(b.v)}
+ function dispose(b){if(b.water)gl.deleteBuffer(b.water.v);gl.deleteBuffer(b.v)}
  let bg=upload([-1,-1,3,-1,-1,3]),moving=upload([]),hands=upload([]),auras=upload([]);
  function draw(b){
   gl.bindBuffer(AB,b.v);
@@ -341,7 +389,10 @@ function create(canvas){
   gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,2,gl.FLOAT,false,0,0);gl.drawArrays(gl.TRIANGLES,0,3);
   gl.enable(gl.DEPTH_TEST);bind(land,env);
   for(let b of buffers)if(b.show)draw(b);
-  draw(moving);glow(effects);
+  draw(moving);
+  gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
+  for(const b of buffers)if(b.show&&b.water)draw(b.water);
+  gl.disable(gl.BLEND);glow(effects);
   if(tool.length){gl.clear(gl.DEPTH_BUFFER_BIT);gl.uniform1f(land.u.lit,0);draw(upload(tool,hands));glow(handEffects)}
  }
  return {render,upload,dispose};

@@ -170,3 +170,21 @@ test('Atlas marca destino, HUD acompanha e menus apresentam coberturas, equipame
  run("back();guide()");assert.match(el('panel').innerHTML,/Arpéu de escalada/);
 });
 
+
+test('Mergulho, slots de roupa, rotas do oceano e barra de combate usam os controles reais',()=>{
+ const {run,el,events}=browser(),key=code=>events.keydown({code});
+ key('KeyC');run("action('category:Mergulho')");
+ assert.match(el('panel').innerHTML,/Arpão de mola/);
+ run("Object.assign(game.p.bag,{wood:5,stone:2,fiber:8,headlamp:1,pod:1,speargun:1});action('make:trident');back()");
+ key('KeyI');run("action('pocket:Vestir');action('wear:headlamp')");
+ assert.match(el('panel').innerHTML,/Reserva de ar/);
+ assert.equal(run('game.p.outfit.head'),'headlamp');run('back()');
+ key('KeyM');assert.match(el('panel').innerHTML,/Gruta das Lanternas/);run("action('track:vault')");
+ run('Object.assign(game.p,{x:393,z:180,y:-6,dive:true,swim:true,battery:145});hud(game)');
+ assert.match(el('objective').innerHTML,/Gruta das Lanternas/);
+ assert.match(el('vitals').innerHTML,/26 s/);
+ key('KeyR');events.viewmousedown({button:0});assert.equal(run('game.sim.sea.shots.length'),1);
+ events.viewmousedown({button:2});assert.ok(run('game.p.ward>0'));
+ key('KeyJ');run('hud(game)');assert.match(el('quick').innerHTML,/Sonar/);assert.match(el('vitals').innerHTML,/∞/);
+ key('KeyJ');assert.ok(run('game.p.moored&&!game.p.pilot'));
+});

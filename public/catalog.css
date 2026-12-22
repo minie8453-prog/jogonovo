@@ -228,3 +228,13 @@ body:has(#sheet:not([hidden])) #toast{bottom:2vh}
 @media(max-width:870px){#boss:not(:empty){width:33vw;top:90px;font-size:14px}#boss .row{flex-wrap:wrap;gap:3px}#voiceStatus:not(:empty){left:10px;font-size:10px;max-width:22vw}}
 @media(max-width:530px){.tuning{grid-template-columns:1fr}}
 
+
+.worknav{flex-wrap:wrap;gap:3px;padding:9px 14px}
+.worknav button{padding:8px 11px;gap:6px}
+.loadout{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
+button.kit{padding:8px 3px;display:flex;flex-direction:column;gap:4px;min-width:0;background:#092329b8;border:1px solid #61d8cb4a;box-shadow:none}
+.kit small{font-size:11px;white-space:normal;line-height:1.15}
+.kit small:first-child,.kitStats{color:#8ee9db}
+.kit img,.kit span{height:34px;width:auto;font-size:25px}
+.kitStats{margin:8px 0 0;text-align:center;font-size:12px}
+@media(max-width:1020px){.worknav button{padding:7px}.worknav .ico{display:none}}

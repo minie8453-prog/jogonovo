@@ -4,6 +4,26 @@ Aventura de sobrevivência em primeira e terceira pessoa. Alfa para PC, teclado 
 
 [Jogar no Render](https://avesso-3d.onrender.com) · [Visão de produto e superprompt](SUPERPROMPT.md)
 
+## Alfa 0.9.0 • Mares sem fim
+
+Abra **C → Mergulho** para fabricar uma lança de maré com 2 madeiras, 2 pedras e 2 fibras. Junte mais 4 fibras e 1 madeira para as primeiras nadadeiras. Em **I → Vestir**, escolha entre elmo e lanterna ou entre botas e nadadeiras. O ar dura 26 segundos sem equipamento e 60, 115 ou 190 segundos com respirador. A barra se recupera na superfície. Armadura reduz ataques, mas a falta de ar ainda causa dano.
+
+Em **M → Diário de bordo**, marque ilhas, continentes ou túneis de basalto. Na semente 1154, experimente a Gruta das Lanternas. Vá até X 393, Z 180, desça até 31 m e siga para o norte. A fauna muda entre recifes, laminárias, mar aberto, fossas e grutas. Cada registro inédito vale 18 XP. O oitavo rende 3 pérolas e o último rende 3 prismas. Nas rochas do fundo há cobre, algas, corais, pérolas e prismas. Recursos e animais coletados voltam após duas viradas de dia.
+
+| Comando | Na água |
+| --- | --- |
+| Q e Espaço | Descer e subir. Ao mergulhar, W segue a mira. |
+| E | Registrar uma espécie ou recolher um recurso |
+| R ou roda | Trocar entre lança e arpão de mola |
+| Clique esquerdo | Atacar com lança (37 de dano em arco), arpão (69 a até 19 m) ou sonar do Náutilo (51 em cone) |
+| Botão direito | Repelir e bloquear golpes. Custa 30 de fôlego. A concha de choque aumenta o raio para 6 m e reduz a espera para 4 s. |
+| J | Embarcar em água funda, desembarcar ou voltar ao casco próximo. Para recolher à distância, selecione o submarino em I → Vestir. |
+| K e L | Trocar bateria e alternar a lanterna, respectivamente |
+
+Construa o Náutilo com três barras de ferro, duas de cobre, três vidros e uma bateria de cobre. Uma carga mantém os faróis, o ar e o motor por até quatro minutos. Cada disparo do sonar usa três segundos e cada defesa usa seis. Sem energia, troque a bateria ou desembarque. Em invasões, o visitante recebe uma lança emprestada. Em cooperação, as armas de mergulho preservam os aliados.
+
+O mapa é gerado por regiões com base na semente. A migração procura conservar o terreno perto de bases, escavações e do ponto salvo. Áreas distantes do mundo antigo podem mudar. Exporte uma cópia antes de explorar. O modo de compatibilidade usa iluminação simplificada.
+
 ## Alfa 0.8.0 • O rugido do vale
 
 Em **M**, escolha uma região e role até o **Caderno de caça**. Cinco desafios premiam o uso de magias diferentes, a pontaria com o arco, os saltos na gruta, a caça aos dois lobos no mesmo dia e a exploração da costa. No cooperativo, volte pelo Tear para guardar os feitos. Cada objetivo paga uma vez por mundo de origem. As duas vitórias de Duas estações precisam acontecer no mesmo mundo e no mesmo dia.

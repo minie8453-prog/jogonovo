@@ -69,7 +69,7 @@ function Link(api){
   L.raid=msg.raid;L.end=msg.raid?Date.now()+240000:0;
   let v=World.player(api.clean(msg.name),Number.isInteger(msg.color)&&msg.color>=0&&msg.color<5?msg.color:1);
   v.x=gate.x;v.z=gate.z;v.y=g.sim.ground(v.x,v.z);v.home=[v.x,v.z];v.raid=L.raid;
-  v.bag={axe:1,pick:1,shovel:1,staff:1,fruit:3};v.tool='axe';
+  v.bag={...(L.raid?{trident:1}:{}),axe:1,pick:1,shovel:1,staff:1,fruit:3};v.tool='axe';
   g.sim.guest=v;g.other=v;L.connected=true;
   if(!L.raid){api.note('Seu amigo atravessou o Tear.','return');rtc()}
   else g.flicker=performance.now()+8000;
@@ -88,7 +88,7 @@ function Link(api){
    if(/[<>&]|__proto__/.test(JSON.stringify(m)))return;
    if(!m.p||!m.owner||!m.p.bag||!Array.isArray(m.p.seen)||!Array.isArray(m.p.home)||!World.tools.includes(m.p.tool))return;
    if(![m.p.x,m.p.y,m.p.z,m.owner.x,m.owner.y,m.owner.z,m.time,m.day,m.seed,m.p.xp,m.p.food,m.p.hp,m.p.energy].every(x=>Number.isFinite(x)&&Math.abs(x)<1e10))return;
-   if(m.map&&(!m.map.base||!m.map.cut||!World.validSoil(m.map.soil)||!World.validAreas(m.map.avoid)||!World.validAreas(m.map.protectedAreas)||!Object.values(m.map.base).every(n=>n&&World.build.includes(n.k)&&Number.isFinite(n.x)&&Number.isFinite(n.z)&&Number.isFinite(n.y))))return;
+   if(m.map&&(!m.map.base||!m.map.cut||!World.validSoil(m.map.soil)||!World.validAreas(m.map.shelters)||!World.validAreas(m.map.avoid)||!World.validAreas(m.map.protectedAreas)||!Object.values(m.map.base).every(n=>n&&World.build.includes(n.k)&&Number.isFinite(n.x)&&Number.isFinite(n.z)&&Number.isFinite(n.y))))return;
   }
   if(!Number.isSafeInteger(m.turn)||m.turn<=remoteTurn)return;
   remoteTurn=m.turn;
@@ -96,7 +96,7 @@ function Link(api){
    let v=g?.sim.guest;
    if(!v||!m.input||v.exit||v.failed)return;
    let i=m.input;
-   remote={a:Number(i.a)||0,f:Number(i.f)||0,run:!!i.run,jump:!!i.jump,channel:!!i.channel,yaw:Number(i.yaw)||0,pitch:Number(i.pitch)||0};
+   remote={a:Number(i.a)||0,f:Number(i.f)||0,run:!!i.run,jump:!!i.jump,down:!!i.down,channel:!!i.channel,yaw:Number(i.yaw)||0,pitch:Number(i.pitch)||0};
    lastInput=performance.now();v.yaw=remote.yaw;v.pitch=World.clamp(remote.pitch,-1.47,1.47);
    if(Array.isArray(m.commands))for(let cmd of m.commands.slice(0,4)){
     if(cmd&&typeof cmd.op==='string'&&(!cmd.k||typeof cmd.k==='string'))g.sim.act(v,cmd);
@@ -107,13 +107,13 @@ function Link(api){
     g=api.start(m);L.connected=true;
    }
    if(m.map){
-    g.s.base=m.map.base;g.s.cut=m.map.cut;g.s.soil=m.map.soil||{};g.s.sharedBench=!!m.map.bench;
+    g.s.taken=m.map.taken||{};g.s.base=m.map.base;g.s.cut=m.map.cut;g.s.soil=m.map.soil||{};g.s.sharedBench=!!m.map.bench;
     g.w?.apply(g.s.soil,g.s.base);
    }
    Object.assign(g.s,{victories:m.victories||{},discovered:m.discovered||{},time:m.time,rain:m.rain,day:m.day});
    let view=[g.p.yaw,g.p.pitch];
    Object.assign(g.p,m.p);[g.p.yaw,g.p.pitch]=view;
-   g.other=m.owner;g.mobs=m.mobs;g.animals=m.animals||[];if(g.sim?.animals)g.sim.animals.splice(0,g.sim.animals.length,...g.animals);g.shots=m.shots||[];g.bursts=m.bursts||[];L.end=m.left?Date.now()+m.left:0;
+   g.sim?.sea?.receive(m.wounds);g.wakes=m.wakes||[];g.spears=m.spears||[];g.other=m.owner;g.mobs=m.mobs;g.animals=m.animals||[];if(g.sim?.animals)g.sim.animals.splice(0,g.sim.animals.length,...g.animals);g.shots=m.shots||[];g.bursts=m.bursts||[];L.end=m.left?Date.now()+m.left:0;
    for(let [msg,fx] of m.notes||[])api.note(String(msg).slice(0,120),fx);
   }
  }
@@ -140,12 +140,12 @@ function Link(api){
   const p=g.sim.guest;if(!p)return;
   if(p.failed||p.exit||L.end&&Date.now()>L.end){
    let ok=!!p.exit&&!p.failed&&(!L.end||Date.now()<L.end);
-   const reward=ok&&!L.raid?{...p.bag,trials:p.trials,known:p.known,tempered:!!p.tempered,fruit:Math.max(0,(p.bag.fruit||0)-3),xp:p.xp}:null;
+   const reward=ok&&!L.raid?{...p.bag,batteryLeft:p.battery,logs:p.logs,trials:p.trials,known:p.known,tempered:!!p.tempered,fruit:Math.max(0,(p.bag.fruit||0)-3),xp:p.xp}:null;
    mail({end:true,ok,loot:p.loot||0,reward});depart(ok);return;
   }
   const {time,rain,day,seed,title,base,cut}=g.s;
-  const owner={gliding:g.p.gliding,hook:g.p.hook,punch:g.p.punch,pinned:g.p.pinned,bowStyle:g.p.bowStyle,swordStyle:g.p.swordStyle,pull:g.p.pull,released:g.p.released,charge:g.p.charge,spell:g.p.spell,casts:g.p.casts,tempered:g.p.tempered,x:g.p.x,y:g.p.y,z:g.p.z,yaw:g.p.yaw,moving:g.p.moving,walk:g.p.walk,cd:g.p.cd,tool:g.p.tool,color:g.p.color,name:g.p.name,hp:g.p.hp};
-  let map={avoid:g.s.avoid||[],protectedAreas:g.s.protectedAreas||[],base:{},cut:{},soil:{},bench:!!g.sim.by(p,'bench',Infinity)};
+  const owner={pitch:g.p.pitch,pilot:g.p.pilot,moored:g.p.moored,swim:g.p.swim,dive:g.p.dive,outfit:g.p.outfit,dark:g.p.dark,battery:g.p.battery,gliding:g.p.gliding,hook:g.p.hook,punch:g.p.punch,pinned:g.p.pinned,bowStyle:g.p.bowStyle,swordStyle:g.p.swordStyle,pull:g.p.pull,released:g.p.released,charge:g.p.charge,spell:g.p.spell,casts:g.p.casts,tempered:g.p.tempered,x:g.p.x,y:g.p.y,z:g.p.z,yaw:g.p.yaw,moving:g.p.moving,walk:g.p.walk,cd:g.p.cd,tool:g.p.tool,color:g.p.color,name:g.p.name,hp:g.p.hp};
+  let map={taken:g.s.taken||{},shelters:g.s.shelters||[],avoid:g.s.avoid||[],protectedAreas:g.s.protectedAreas||[],base:{},cut:{},soil:{},bench:!!g.sim.by(p,'bench',Infinity)};
   for(const [id,pair] of Object.entries(g.s.soil||{})){
    const [x,z]=id.split(',').map(Number);
    if(Math.hypot(x-p.x,z-p.z)<57)map.soil[id]=pair;
@@ -158,7 +158,7 @@ function Link(api){
   let signature=JSON.stringify(map),changed=signature!==seen||turn%27===0;
   if(signature.length>39000){api.finish(0,'Região muito grande para o modo online.');return}
   if(changed)seen=signature;
-  send({turn:++turn,victories:g.s.victories,discovered:g.s.discovered,time,rain,day,seed,title,owner,p,mobs:g.sim.mobs,animals:g.sim.animals,shots:g.sim.magic.shots,bursts:g.sim.magic.bursts,notes:notes.splice(0,6),left:L.end?L.end-Date.now():0,map:changed?map:null});
+  send({turn:++turn,victories:g.s.victories,discovered:g.s.discovered,time,rain,day,seed,title,owner,p,wounds:g.sim.sea?.recent(p),wakes:g.sim.sea?.effects,spears:g.sim.sea?.shots,mobs:g.sim.mobs,animals:g.sim.animals,shots:g.sim.magic.shots,bursts:g.sim.magic.bursts,notes:notes.splice(0,6),left:L.end?L.end-Date.now():0,map:changed?map:null});
  }
  function close(){
   if(closed)return;
