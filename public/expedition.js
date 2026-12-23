@@ -17,6 +17,12 @@ const Expedition=(()=>{
   return [Voyage.biomes[q.kind]+' · '+d+' m',bearing(g.p,q)+' &nbsp; X '+q.x+' &nbsp; Z '+q.z+'<br>'+paths[q.kind]];
  }
  function sailing(q){
+  if(q.kind==='reef')return 'Rasos de areia e coral • Procure pequenos cardumes entre as colônias.';
+  if(q.kind==='meadow')return 'Pradarias abrigadas • O peixe-boi passeia junto ao capim-marinho.';
+  if(q.kind==='forest')return 'Algas gigantes • Procure lulas entre as folhas e colete brotos dourados.';
+  if(q.kind==='crossing')return 'Mar aberto • Espere entre 7 e 17 m de profundidade. A baleia percorre o canal em um minuto.';
+  if(q.kind==='grotto')return 'Túnel de coral • Entre pelo norte ou sul a 7 m e procure o peixe-vitral.';
+  if(q.kind==='volcano')return 'Gruta vulcânica • Entrada a 63 m pelo norte ou sul. Leve o Náutilo e cuidado com a serpe.';
   if(q.kind==='vault')return 'Entrada a '+(-q.y-3)+' m de profundidade. Aproxime-se pelo norte ou pelo sul, a 12 m do centro.';
   if(q.kind==='islet')return 'Ilha costeira • Pare aqui para respirar e repor a bateria.';
   return 'Continente • '+['Vales da origem','Neve e pinhais','Bosques de cedros gigantes','Praias tropicais'][q.k];
@@ -24,13 +30,13 @@ const Expedition=(()=>{
  function waters(p,w){
   const route=w.ocean.route(p.x,p.z);
   game.targets.push(...route);
-  return '<div class="journey seaChart"><div class="eyebrow">Travessias &nbsp; / &nbsp; '+p.logs.length+' de 16 espécies</div><h3>Diário de bordo</h3>'+
+  return '<div class="journey seaChart"><div class="eyebrow">Travessias &nbsp; / &nbsp; '+p.logs.length+' de '+Ocean.species.length+' espécies</div><h3>Diário de bordo</h3>'+
    '<p>Comece em C · Mergulho. Vista as peças em I · Vestir. Entre na água e segure Q para descer ou Espaço para subir. Nade na direção da mira. E registra animais e coleta materiais. J embarca e desembarca. K troca a bateria. L controla a lanterna.</p>'+
    '<p>Use R ou a roda para alternar entre a lança e o arpão. Clique para atacar. O botão direito afasta predadores e consome 30 de fôlego. A concha de choque amplia a proteção. No Náutilo, o sonar gasta 3 s de bateria por tiro e a defesa gasta 6 s.</p>'+
    route.map(q=>{
     const active=game.track?.kind===q.kind&&q.x===game.track.x&&q.z===game.track.z;
     return '<div class="destination"><div><b>'+q.title+'</b><small>'+bearing(p,q)+' &nbsp; '+round(distance(p,q))+' m &nbsp; · &nbsp; X '+q.x+' &nbsp; Z '+q.z+'</small><small>'+sailing(q)+'</small></div>'+btn('track:'+(active?'':q.kind),active?'Retirar':'Marcar')+'</div>';
-   }).join('')+'<h3>Vida marinha</h3><p>Uma nova espécie vale 18 XP. Ao registrar oito, ganhe três pérolas. Ao completar as dezesseis, receba três prismas abissais.</p>'+
+   }).join('')+'<h3>Vida marinha</h3><p>Uma nova espécie vale 18 XP. Ao registrar oito, ganhe três pérolas. Com 16, ganhe três prismas abissais. Complete o diário e receba três diamantes.</p>'+
    Ocean.labels.map((label,j)=>'<div class="destination"><div><b>'+label+'</b><small>'+Ocean.species.map(([name,zone],i)=>zone!==j?'':p.logs.includes(i)?'✓ '+name:'?').filter(Boolean).join(' &nbsp; · &nbsp; ')+'</small></div></div>').join('')+'</div>';
  }
  function air(p){
@@ -42,10 +48,10 @@ const Expedition=(()=>{
  }
  function dive(g){
   const p=g.p,sea=g.sim.sea,y=p.y+1.55,depth=max(0,round(-y)),tool=sea.weapon(p),pick=sea.focus(p);
-  const depthZone=g.w.ocean.cave(p.x,y,p.z)?4:depth>25?3:g.w.height(p.x,p.z)>-6?0:g.w.height(p.x,p.z)>-17?1:2;
+  const depthZone=g.w.ocean.zone(p.x,y,p.z,g.w.height(p.x,p.z));
   const area=p.dive?Ocean.labels[depthZone]:'Superfície';
   set('location','<b>'+area+' &nbsp; · &nbsp; '+depth+' m</b><br><small>'+(p.pilot?'Náutilo · '+(Ocean.powered(p)?'Faróis ligados':'Sem energia'):Ocean.lit(p)?'Lanterna ligada':'Mergulho livre')+' &nbsp; · &nbsp; Dia '+g.s.day+'</small>');
-  if(!g.track&&!p.raid)set('objective','<b>Diário de bordo &nbsp; '+p.logs.length+' / 16</b>'+(!p.dive?'Segure Q para mergulhar. Marque uma ilha ou uma gruta no atlas com M.':'Aponte para uma espécie e pressione E. Use M para escolher a próxima travessia.'));
+  if(!g.track&&!p.raid)set('objective','<b>Diário de bordo &nbsp; '+p.logs.length+' / '+Ocean.species.length+'</b>'+(!p.dive?'Segure Q para mergulhar. Marque uma ilha ou uma gruta no atlas com M.':'Aponte para uma espécie e pressione E. Use M para escolher a próxima travessia.'));
   let hint='';
   if(pick){
    const v=pick.v;
@@ -88,13 +94,11 @@ const Expedition=(()=>{
  }
  function settings(){
   const ranges=[
-   ['viewRange','Horizonte',44,scene?.soft?76:160,[55,88,118]],
-   ['detailRange','Objetos detalhados',24,scene?.soft?44:94,[34,51,67]],
-   ['treeRange','Copas completas',10,scene?.soft?18:47,[13,24,33]],
-   ['rainVolume','Volume da chuva',0,100,[55,55,55]]
+   ...Ocean.ranges.map(([id,label,lo,hi,soft,levels])=>[id,label,lo,scene?.soft?soft:hi,levels]),
+   ['rainVolume','Volume da chuva',0,100,[55,55,55,55]]
   ];
   const sliders=ranges.map(([id,label,lo,hi,defaults])=>{
-   const unit=id==='rainVolume'?'%':' m',v=clamp(opt[id]??defaults[opt.quality],lo,hi);
+   const unit=id==='rainVolume'?'%':' m',v=clamp(opt[id]??defaults[scene?.soft?0:opt.quality],lo,hi);
    return '<label><span>'+label+'<output>'+v+unit+'</output></span><input data-setting="'+id+'" data-unit="'+unit+'" type="range" min="'+lo+'" max="'+hi+'" value="'+v+'"></label>';
   }).join('');
   const bits=[['grass','Grama'],['shadows','Sombras'],['rays','Feixes de luz']];

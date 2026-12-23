@@ -4,6 +4,31 @@ Aventura de sobrevivência em primeira e terceira pessoa. Alfa para PC, teclado 
 
 [Jogar no Render](https://avesso-3d.onrender.com) · [Visão de produto e superprompt](SUPERPROMPT.md)
 
+## Alfa 0.10.0 • Costas vivas
+
+Em **M → Diário de bordo**, escolha **Marcar**. O rumo indica o centro de um habitat. Os animais se deslocam por ele. Procure as entradas das grutas pelo norte ou pelo sul. O **E** registra o animal que estiver na mira a até 12 m. As 16 descobertas anteriores continuam valendo. Há seis novas espécies. O diário completo rende três diamantes.
+
+| Destino | Onde procurar |
+| --- | --- |
+| Recife das Rosas | Bancos de areia, pequenos grupos de peixes e colônias de coral |
+| Arcos de Madrepérola | Túnel a 7 m com polvos e peixes-vitral |
+| Enseada dos Sirênios | Um peixe-boi circula pela pradaria de capim-marinho |
+| Bosque das Marés | Laminárias, lulas e cavalos-folha em águas intermediárias |
+| Canal das Baleias | Uma baleia por rota desimpedida. Espere no centro, de 7 a 17 m de profundidade, por até um minuto |
+| Gruta das Lanternas | Entrada a 31 m com enguias e polvos-fantasma |
+| Caldeira de Basalto | Entrada a 63 m, com serpe de magma e raias-de-brasa. Recomenda-se o Náutilo |
+
+**P → Opções** controla os alcances de forma independente. Aumentar a distância visual não amplia o alcance das armas. O horizonte limita os demais alcances e as copas respeitam o alcance dos objetos. Em computadores mais lentos, experimente reduzir primeiro as copas e os recifes.
+
+| Perfil WebGL | Horizonte | Fauna e monstros | Recifes e algas |
+| --- | --- | --- | --- |
+| Econômico | 66 m | 38 m | 32 m |
+| Equilibrado | 112 m | 68 m | 56 m |
+| Alto | 168 m | 102 m | 80 m |
+| Ultra | 216 m | 140 m | 108 m |
+
+O carregamento do cenário é gradual. Peixes pequenos usam alcance menor que grandes animais. O relevo submarino é recalculado nas partidas antigas. Exporte o mundo antes de atualizar se quiser guardar uma cópia. Para a travessia online, atualizem as duas abas.
+
 ## Alfa 0.9.0 • Mares sem fim
 
 Abra **C → Mergulho** para fabricar uma lança de maré com 2 madeiras, 2 pedras e 2 fibras. Junte mais 4 fibras e 1 madeira para as primeiras nadadeiras. Em **I → Vestir**, escolha entre elmo e lanterna ou entre botas e nadadeiras. O ar dura 26 segundos sem equipamento e 60, 115 ou 190 segundos com respirador. A barra se recupera na superfície. Armadura reduz ataques, mas a falta de ar ainda causa dano.
@@ -65,7 +90,7 @@ Troque a variante em **I → Equipamento**. As espadas usam o espaço 4 e os arc
 
 **B → Telhados** inclui duas águas, meio telhado, canto externo, canto em L, lateral com empena e terraço. Gire com R. Combine duas metades em sentidos opostos e use o canto em L na junção interior das alas.
 
-**P → Opções** ajusta horizonte, objetos, copas, grama, sombras, feixes e volume da chuva. O horizonte vai até 160 m em WebGL. O modo de compatibilidade limita horizonte, objetos e copas a 76, 44 e 18 m. A renderização se expande gradualmente ao caminhar ou girar a câmera.
+**P → Opções** ajusta horizonte, objetos, copas, grama, sombras, feixes e volume da chuva. O horizonte vai até 240 m em WebGL. O modo de compatibilidade limita horizonte, objetos e copas a 76, 44 e 18 m. A renderização se expande gradualmente ao caminhar ou girar a câmera.
 
 ### Voz opcional em dupla
 

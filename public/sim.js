@@ -399,6 +399,6 @@ const Simulation = (s,world,emit=()=>{},away=false)=>{
   }
   sea.advance(dt,guest);magic.tick(dt,night);fauna.tick(dt,night);
  }
- return {sea,tick,move,act,target,by,ground,plan,need,magic,animals:fauna.animals,get mobs(){return mobs},get guest(){return guest},set guest(p){guest=p;if(p){A.ready(p);marine.ready(p)}}};
+ return {sea,fauna,tick,move,act,target,by,ground,plan,need,magic,animals:fauna.animals,get mobs(){return mobs},get guest(){return guest},set guest(p){guest=p;if(p){A.ready(p);marine.ready(p)}}};
 };
 if(typeof module!=='undefined')module.exports=Simulation;

@@ -322,7 +322,12 @@ const Arcana=(()=>{
    const p=party[floor(Math.random()*party.length)];
    if(!night&&hypot(p.x,p.z)<26)return;
    for(let j=0;j<9;j++){
-    const angle=Math.random()*2*PI,L=15+Math.random()*9,x=p.x+L*sin(angle),z=p.z+L*cos(angle);
+    const angle=Math.random()*2*PI,L=32+Math.random()*21,x=p.x+L*sin(angle),z=p.z+L*cos(angle);
+    // Não materializar um novo grupo à frente de nenhum dos dois viajantes.
+    if(party.some(a=>{
+     const d=hypot(x-a.x,z-a.z);
+     return d<29||d<48&&(x-a.x)*sin(a.yaw)-(z-a.z)*cos(a.yaw)>.32*d;
+    }))continue;
     const region=world.regions.zone(x,z);
     if(region?.k||world.land.precinct(x,z,23)||world.wet(x,z)||by({x,z},'fire',6))continue;
     const nearby=mobs.filter(a=>hypot(a.x-x,a.z-z)<18);
@@ -396,14 +401,15 @@ const Arcana=(()=>{
     const d=W.distance(q,p);
     if(q.k===0){
      if(p.swim&&!mobs.some(m=>m.type===15)&&!(s.rayWait>0)){
-     for(let n=0;n<8;n++){
-      const x=p.x+11*sin(n*.785),z=p.z+11*cos(n*.785);
+     for(let n=0;n<24;n++){
+      const r=n<8?38:n<16?26:15,a=(p.yaw||0)+n*.7854;
+      const x=p.x-r*sin(a),z=p.z+r*cos(a);
       if(world.wet(x,z)&&world.regions.zone(x,z)?.k===0){
        s.rayWait=34;mobs.push(newMob(15,x,-.34,z));break;
       }
      }
     }
-    if(d<18&&!mobs.some(m=>m.type===11)&&!(s.crabWait>0)){
+    if(d<47&&!mobs.some(m=>m.type===11)&&!(s.crabWait>0)){
       s.crabWait=20;mobs.push(newMob(11,q.x+2,ground(q.x+2,q.z),q.z));
      }
      continue;
@@ -431,7 +437,7 @@ const Arcana=(()=>{
     const b=beasts[m.type]||beasts[5],bat=m.type===7,mage=m.type===9;
     const p=party.length===2&&W.distance(party[1],m)<W.distance(party[0],m)?party[1]:party[0];
     const d=W.distance(m,p)||.01;
-    if(d>46||!night&&m.type===5){drop(m);mobs.splice(mobs.indexOf(m),1);continue}
+    if(d>(m.den?46:116)||!night&&m.type===5){drop(m);mobs.splice(mobs.indexOf(m),1);continue}
     const frost=cold.get(m);
     if(frost){
      frost.time+=dt;

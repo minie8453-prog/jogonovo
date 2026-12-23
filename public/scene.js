@@ -102,7 +102,7 @@ function Scene(canvas){
   }
   return true;
  }
- function terrain(w,cx,cz,s,detail,viewer,low,treeRange){
+ function terrain(w,cx,cz,s,detail,viewer,low,treeRange,reefLevel){
   const water=waterMesh.reset(),g=region.reset(),X=cx*SIZE,Z=cz*SIZE;
   const rockColor=new Map();
   // Só as faces que atravessam a divisa entre estratos precisam de recorte.
@@ -143,7 +143,11 @@ function Scene(canvas){
     const tone=area.k===0?(bed<1.53?0xd4b57e:0x65925e):area.k===1?0x396149:area.k===2?0xbaccdb:0x635c6b;
     c=blend(c,tone,clamp((area.r-d)/9,0,.91));
    }
-   if(bed<-.14)c=blend(c,bed< -26?0x182c44:bed< -8?0x43817e:0xb2b58a,.86);
+   if(bed<-.14){
+    const habitat=w.ocean.habitat(x,z,bed);
+    const sand=[0xe3d2a3,0x548d75,0x426b86,0x233756,0x354758,0x9fba7c,0x53344b,0x648e91,0x548081][habitat];
+    c=blend(sand,habitat===6?0x211f35:0x426264,clamp(rock*.87+.43*rough-.33,0,.77));
+   }
    else if(bed<1.1&&w.ocean.shore(x,z)<11)c=blend(c,0xe4c891,.87);
    else if(bed>1.1&&hypot(x,z)>165&&w.ocean.coast(x,z).k===1)c=blend(c,0xc6e0ef,.76);
    return {p:[x,h,z],q:[x,bed,z],c:tint(c,.834+.291*l),dug:w.depth(x,z)>0,bed};
@@ -179,8 +183,12 @@ function Scene(canvas){
     }
     if(tri.some(v=>v.bed<.027))waterFace(water,tri.map(v=>v.q));
    }
-   if(!cut&&y<-.55&&detail&&!w.ocean.roof(x,z,2)&&hypot(x-viewer.x,z-viewer.z)<(low?23:44)&&(!low||r<.64))
-    MarineArt.garden(g,x,w.height(x,z),z,r,hash(x,z,578+w.seed),!low||r<.53);
+   if(!cut&&y<-.55&&reefLevel>=0&&!w.ocean.roof(x,z,2)&&w.wet(x,z)){
+    const u=x+1.49*(hash(x,z,833+w.seed)-.5),v=z+1.49*(hash(x,z,719+w.seed)-.5);
+    const h=w.height(u,v),zone=w.ocean.habitat(u,v,h);
+    const patch=clamp(2.3*World.noise(u/9,v/9,w.seed+734)-.66,0,1);
+    if(h<-.57)MarineArt.garden(g,u,h,v,r,hash(x,z,578+w.seed),reefLevel,zone,patch);
+   }
    if(cut||w.land.precinct(x,z,14)||!detail||y<.042||s.base['g'+World.key(Math.round(x/3),Math.round(z/3))])continue;
    const green=tint(col,.757+r*.237);
    if(t===3||y<.67){
@@ -338,13 +346,13 @@ function Scene(canvas){
   return gpu.upload(g.a);
  }
  function pasture(w,s,eye,yaw,quality,ratio,buffers){
-  const radius=[11,18,24][quality],X=floor(eye[0]/6),Z=floor(eye[2]/6),limit=Math.ceil(radius/6);
+  const radius=[11,18,24,28][quality],X=floor(eye[0]/6),Z=floor(eye[2]/6),limit=Math.ceil(radius/6);
   const tasks=[],forward=sin(yaw),north=-cos(yaw),fov=1.07*ratio/1.32;
   for(const [id,b] of grass)if(abs(b.i-X)>limit||abs(b.j-Z)>limit){gpu.dispose(b);grass.delete(id)}
   for(let i=X-limit;i<=X+limit;i++)for(let j=Z-limit;j<=Z+limit;j++){
    const dx=i*6+3-eye[0],dz=j*6+3-eye[2],d=hypot(dx,dz),ahead=dx*forward+dz*north;
    if(d>radius+3||ahead< -5||abs(dx*north-dz*forward)>max(0,ahead)*fov+7)continue;
-   const level=d<([4,8,11][quality])?2:d<radius*.74?1:0;
+   const level=d<([4,8,11,13][quality])?2:d<radius*.74?1:0;
    tasks.push({i,j,d,level});
   }
   let budget=grass.size?2:5;
@@ -411,12 +419,11 @@ function Scene(canvas){
   let b=gpu.upload(g.a);b.near=b.show=true;return b;
  }
  function frame(t,game,opt,dt){
-  const lobby=!game,quality=gpu.soft?0:opt.low?0:opt.quality===2?2:1,low=quality===0,high=quality===2;
+  const {quality,viewRange:horizonRange,detailRange,treeRange,creatureRange,reefRange}=Oceanic.graphics(opt,gpu.soft);
+  const lobby=!game,low=quality===0,high=quality>=2;
+  if(game?.sim.fauna)game.sim.fauna.sight=creatureRange;
   let p=game?.p,w=game?.w,s=game?.s,eye,yaw,pitch,third=game?.third;
-  const horizonRange=clamp(+opt.viewRange||[55,88,118][quality],44,gpu.soft?76:160);
-  const detailRange=clamp(+opt.detailRange||[34,51,67][quality],24,min(horizonRange,gpu.soft?44:94));
-  const treeRange=clamp(+opt.treeRange||[13,24,33][quality],10,min(detailRange,gpu.soft?18:47));
-  const config=[quality,horizonRange,detailRange,treeRange].join(',');
+  const config=[quality,horizonRange,detailRange,treeRange,reefRange].join(',');
   const rw=canvas.clientWidth,rh=canvas.clientHeight,ratio=rw/rh;
   const density=gpu.soft?min(1,(opt.low?570:840)/rw,540/rh):min(devicePixelRatio||1,(low?1050:high?2160:1620)/rw,low?.84:high?1.45:1.08);
   if(canvas.width!==floor(rw*density)||canvas.height!==floor(rh*density)){canvas.width=floor(rw*density);canvas.height=floor(rh*density)}
@@ -474,17 +481,22 @@ function Scene(canvas){
    for(let i=cx-rad;i<=cx+rad;i++)for(let j=cz-rad;j<=cz+rad;j++){
     let id=World.key(i,j),dx=(i+.5)*SIZE-eye[0],dz=(j+.5)*SIZE-eye[2],d=hypot(dx,dz);
     let detail=d<detailRange,show=d<horizonRange+19&&(d<28||sin(yaw)*dx-cos(yaw)*dz>-.12*d-15);
-    if(!show&&d>43)continue;
-    todo.push({i,j,id,d,show,detail});
+    if(!show&&d>min(horizonRange+12,creatureRange+17))continue;
+    const priority=d+(!show&&d>35?70:0)+(chunks.has(id)&&d>36?23:0);
+    todo.push({i,j,id,d,show,detail,priority});
    }
-   let budget=chunks.size?2:5;
-   for(let {i,j,id,d,show,detail} of todo.sort((a,b)=>a.d-b.d)){
+   let budget=chunks.size?[2,3,4,5][quality]:6;
+   for(let {i,j,id,d,show,detail} of todo.sort((a,b)=>a.priority-b.priority)){
     let b=chunks.get(id);
+    // Histerese nas transições para evitar recarregar uma região ao oscilar na borda.
+    const within=(level,r)=>d<r+(b?.reefLevel>=level?3:0);
+    const reefLevel=!within(0,reefRange+12)?-1:!low&&within(2,high?31:24)?2:within(1,low?22:high?55:40)?1:0;
+    const reefChange=b?.water&&b.reefLevel!==reefLevel;
     const refreshTrees=b&&detail&&b.detail&&d<treeRange+12&&hypot(b.focusX-p.x,b.focusZ-p.z)>(low?10:16);
-    if((!b||refreshTrees||b.stamp!==w.stamp(i,j)||b.detail!==detail&&abs(d-detailRange)>3)&&(d<22||budget>0)){
+    if((!b||reefChange||refreshTrees||b.stamp!==w.stamp(i,j)||b.detail!==detail&&abs(d-detailRange)>3)&&(d<22||budget>0)){
      if(b)gpu.dispose(b);budget--;
-     b=terrain(w,i,j,s,detail,p,low,treeRange);
-     Object.assign(b,{i,j,detail,focusX:p.x,focusZ:p.z,stamp:w.stamp(i,j),mask:w.chunk(i,j).filter(n=>s.cut[n.id]).map(n=>n.id).join('/')});chunks.set(id,b);
+     b=terrain(w,i,j,s,detail,p,low,treeRange,reefLevel);
+     Object.assign(b,{i,j,detail,reefLevel,focusX:p.x,focusZ:p.z,stamp:w.stamp(i,j),mask:w.chunk(i,j).filter(n=>s.cut[n.id]).map(n=>n.id).join('/')});chunks.set(id,b);
     }
     if(b){b.near=d<42;b.show=show;buffers.push(b)}
    }
@@ -556,11 +568,12 @@ function Scene(canvas){
    }
    for(const animal of (game.away?game.animals:game.sim.animals)||[]){
     const d=distance(p,animal);
-    if(d>min(detailRange,low?28:45)||(animal.x-eye[0])*sin(yaw)-(animal.z-eye[2])*cos(yaw)<-2)continue;
+    if(d>creatureRange||(animal.x-eye[0])*sin(yaw)-(animal.z-eye[2])*cos(yaw)<-2)continue;
     if(d<15)shade(dyn,animal.x,animal.z,animal.kind==='hen'?.345:.78,w.height,palette[w.biome(animal.x,animal.z)]);
     Wild.model(dyn,animal,t);
    }
    for(let m of game.mobs){
+    if(!m.den&&distance(p,m)>creatureRange)continue;
     if(m.den){
      if(m.y<=m.base+.1)shade(dyn,m.x,m.z,2.34,w.height,0x323343);
      if(fires.length<16)fires.push(m.x,m.y+1.67,m.z,m.type===12?1.73:m.type===13?-1.18:1.93);
@@ -576,7 +589,7 @@ function Scene(canvas){
     }
    }
    Atlas.spells(dyn,game,t,fires);
-   MarineArt.life(dyn,game,t,low);
+   MarineArt.life(dyn,game,t,low,creatureRange);
    for(let v of [third?p:null,game.other])if(v&&distance(p,v)<72){
     if(!v.swim&&v.y-w.height(v.x,v.z)<.1)shade(dyn,v.x,v.z,.59,w.height,palette[w.biome(v.x,v.z)]);
     if(v.pilot){
@@ -687,7 +700,9 @@ function Scene(canvas){
    [0x9fd6ce,0x86d4bc,0xacccf2,0xffcd96,0x80dacf][w.biome(p.x,p.z)]||0xa2d5e9;
   const veil=blend(blend(blend(0x484782,hue,day),0xffad8d,dusk*.79),0x788aa4,wet*.73);
   const dive=!lobby&&eye[1]<-.035&&w.wet(eye[0],eye[2])?max(.1,-eye[1]):0;
-  const diveInfo=[dive,!lobby&&Oceanic.lit(p)?p.pilot?2:1:0,dive&&w.ocean.cave(...eye)?1:0];
+  const ceiling=dive&&w.ocean.cave(...eye)?w.ocean.chamber(eye[0],eye[2]):null;
+  const caveLight=!ceiling?0:ceiling.hot?2:ceiling.kind==='grotto'?.46:1;
+  const diveInfo=[dive,!lobby&&Oceanic.lit(p)?p.pilot?2:1:0,caveLight];
   const env={diveInfo,veil,eye,look,right,up,sun,horizon,day,dusk,phase,light,shafts:lobby||low||opt.rays===false?0:high?11:6,dist:lobby?94:horizonRange,center:lobby?[0,0,-4]:[p.x,p.y,p.z],rain:wet,focal:[f/ratio,f],time:t,lit:!low&&opt.shadows!==false,fires};
   gpu.render(env,buffers,dyn.a,arm.a,dyn.halos,arm.halos);
   return {rain:wet,day,dusk,loaded:chunks.size,env};

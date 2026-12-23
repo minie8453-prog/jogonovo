@@ -7,7 +7,7 @@ const esc=v=>String(v).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const read=(key,d)=>{try{return JSON.parse(localStorage.getItem('avesso3.'+key))??d}catch{return d}};
 const write=(key,data)=>{try{localStorage.setItem('avesso3.'+key,JSON.stringify(data));return true}catch{return false}};
 const opt=read('options',{name:'Nico',color:0,low:false,volume:.52,sens:2.3,third:false});
-opt.quality=opt.low?0:opt.quality===2?2:1;
+opt.quality=Ocean.graphics(opt).quality;
 let slots=read('slots',[]),game=null,link=null,scene=null,section='',pageBefore='',held={},swing=false,drag=false,slot='',toastTimer,lastHUD=0,lastSound=0,damage=0;
 const audio=ForestSound(),view=$('view');
 const art={
@@ -116,6 +116,17 @@ function init(s,away=false){
   if(p===s.p){note(m,fx);if(section&&['bag','craft','trade','chest','build','grimoire','villager'].includes(section))refresh()}
   else link?.notify(m,fx);
  },away);
+ if(!away&&(s.p.dive||s.p.pilot)){
+  // Ao carregar, uma antiga fossa pode ter se transformado numa bancada de coral.
+  const p=s.p,h=w.height(p.x,p.z),roof=w.ocean.roof(p.x,p.z);
+  if(!w.wet(p.x,p.z)||h>-.55){
+   p.y=h;p.pilot=p.swim=p.dive=false;
+  }else{
+   if(h> -2.35)p.pilot=false;
+   p.y=max(p.y,h+(p.pilot?1.05:.45)-1.55);
+   if(roof&&w.ocean.blocked(p.x,p.y+1.55,p.z,p.pilot?.93:.33))p.y=roof.top+1.1-1.55;
+  }
+ }
  game={s,w,p:s.p,sim,motion:Motion.create(),mobs:[],third:opt.third,away,part:'',rot:0,preview:null,other:null};
  $('lobby').hidden=true;$('sheet').hidden=true;$('hud').hidden=false;section='';pageBefore='';held={};lastHUD=-1;
  if(!away)lock();else note('Passagem aberta. Clique na cena para controlar a câmera.','return');
@@ -153,7 +164,8 @@ function pause(){
 const levels=[
  ['Econômico','Até 30 quadros por segundo. Grama próxima e sombras simples.'],
  ['Equilibrado','Grama até 18 m, sombras dinâmicas e feixes suaves de luz.'],
- ['Alto','Grama até 24 m, vegetação detalhada, luz volumétrica mais precisa e horizonte ampliado.']
+ ['Alto','Luz volumétrica, horizonte de 168 m, fauna até 102 m e recifes até 80 m.'],
+ ['Ultra','Horizonte de 216 m e fauna até 140 m. Indicado para placas de vídeo mais potentes.']
 ];
 function options(){
  modal('options','Opções','<label>Volume<input id="volume" type="range" min="0" max="100" value="'+round(opt.volume*100)+'"></label><label>Sensibilidade do mouse<input id="sens" type="range" min="5" max="50" value="'+round(opt.sens*10)+'"></label><fieldset class="quality"><legend>Qualidade gráfica</legend><div>'+levels.map(([title,desc],i)=>'<button data-do="quality:'+i+'" aria-pressed="'+(i===opt.quality)+'">'+title+'</button>').join('')+'</div><p>'+(scene?.soft?'Modo de compatibilidade ativo. Sombras e feixes de luz exigem WebGL.':levels[opt.quality][1])+'</p></fieldset>'+Expedition.settings()+'<label class="row">Câmera em terceira pessoa<input type="checkbox" id="third" '+((game?.third??opt.third)?'checked':'')+'></label>'+btn('back','Concluir','','primary action'));
@@ -318,7 +330,7 @@ function action(id){
   case 'options':options();break;
   case 'guide':guide();break;
   case 'turn':scene.turn();break;
-  case 'quality':for(const id of ['viewRange','detailRange','treeRange','grass','rays','shadows'])delete opt[id];opt.quality=Number(k);opt.low=opt.quality===0;write('options',opt);options();break;
+  case 'quality':for(const id of [...Ocean.ranges.map(row=>row[0]),'grass','rays','shadows'])delete opt[id];opt.quality=Number(k);opt.low=opt.quality===0;write('options',opt);options();break;
   case 'color':opt.color=Number(k);document.querySelectorAll('.swatch').forEach((b,i)=>b.classList.toggle('sel',i===opt.color));break;
   case 'sound':opt.volume=opt.volume?0:.52;audio.wake(opt.volume);write('options',opt);lobby();break;
   case 'craft':book(false);break;

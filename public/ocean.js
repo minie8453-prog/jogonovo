@@ -2,14 +2,33 @@
 const Ocean=(()=>{
  const {PI,sin,cos,abs,min,max,hypot,floor,round}=Math;
  const size=816,cap=t=>min(1,max(0,t)),ease=t=>(t=cap(t),t*t*(3-2*t));
+ // Alcances em metros, compartilhados pelo menu, pela câmera e pela simulação local.
+ const ranges=[
+  ['viewRange','Horizonte',44,240,76,[66,112,168,216]],
+  ['detailRange','Objetos detalhados',24,112,44,[36,56,78,98]],
+  ['treeRange','Copas completas',10,70,18,[15,26,42,58]],
+  ['creatureRange','Fauna e monstros',30,168,42,[38,68,102,140]],
+  ['reefRange','Recifes e algas',22,132,36,[32,56,80,108]]
+ ];
+ function graphics(opt,soft=false){
+  const quality=soft||opt.low?0:[0,1,2,3].includes(opt.quality)?opt.quality:1;
+  const g={quality};
+  for(const [id,,lo,hi,compat,levels] of ranges){
+   const parent=id==='treeRange'?g.detailRange:g.viewRange;
+   g[id]=min(parent||hi,soft?compat:hi,max(lo,+opt[id]||levels[quality]));
+  }
+  return g;
+ }
  const climates=['Costa dos Ventos','Coroa de Gelo','Terra dos Gigantes','Ilhas do Sol'];
- const labels=['Jardins de coral','Bosque de laminárias','Águas abertas','Fossa noturna','Gruta das lanternas'];
+ const labels=['Jardins de coral','Bosque de laminárias','Águas abertas','Fossa noturna','Gruta das lanternas','Pradarias de capim-marinho','Caldeira de basalto','Grutas do recife','Talude das correntes'];
  const species=[
   ['Palhaço-dourado',0,.37],['Anjo de seda',0,.47],['Cirurgião-celeste',0,.43],['Polvo de tinta',0,.73],
   ['Cavalo-folha',1,.52],['Agulha-limão',1,.55],['Lula de vidro',1,.85],
-  ['Arraia-templo',2,2.8],['Atum de fita',2,.92],['Baleia-coroa',2,5.7],
+  ['Arraia-templo',2,2.8],['Atum de fita',2,.92],['Baleia-coroa',2,10.4],
   ['Abissal de isca',3,1.98],['Medusa-lua',3,1.36],['Dragão de sal',3,3.9],
-  ['Enguia de ônix',4,1.74],['Polvo-fantasma',4,.91],['Peixe-candeia',4,.47]
+  ['Enguia de ônix',4,1.74],['Polvo-fantasma',4,.91],['Peixe-candeia',4,.47],
+  ['Peixe-boi',5,2.64],['Donzela-de-limão',5,.37],['Peixe-vitral',7,.49],
+  ['Serpe de magma',6,3.31],['Raia-de-brasa',6,1.67],['Peixe-bandeira',8,.86]
  ];
  const items={
   trident:['Lança de maré','Ataque em arco de 3 m, 37 de dano. R alterna armas.',{wood:2,stone:2,fiber:2}],
@@ -61,7 +80,8 @@ const Ocean=(()=>{
   }
   function vault(i,j){
    const x=i*size+368+round(hash(i,j,seed+899)*32),z=j*408+157+round(hash(i,j,seed+491)*26);
-   return {x,z,y:j%2?-48:-34,id:'vault'+i+','+j,kind:'vault',title:j%2?'Santuário sem Sol':'Gruta das Lanternas'};
+   const hot=!!(j%2);
+   return {x,z,y:hot?-66:-34,hot,id:'vault'+i+','+j,kind:hot?'volcano':'vault',title:hot?'Caldeira de Basalto':'Gruta das Lanternas'};
   }
   const nearby=(x,z)=>vault(round((x-384)/size),round((z-170)/408));
   function islet(i,j){
@@ -74,22 +94,131 @@ const Ocean=(()=>{
    if(islands.size>280)islands.clear();islands.set(id,obj);return obj;
   }
   const local=(x,z)=>islet(floor(x/102),floor(z/102));
+  // Os bancos dependem da costa. O mesmo perfil orienta a fauna, o relevo e os destinos.
+  const banks=new Map();
+  function bank(i,j){
+   const id=i+','+j;
+   if(banks.has(id))return banks.get(id);
+   const land=continent(i,j);
+   function site(kind,title,offset,extra,depth,radius,code){
+    let best,score=-Infinity;
+    for(let n=0;n<14;n++){
+     const x=round(land.x+land.r+extra+22*(hash(i+n,j,seed+code)-.5));
+     const z=round(land.z+offset+32*(hash(i,j+n,seed+code+1)-.5));
+     const island=local(x,z),d=shore(x,z);
+     const space=island?hypot(island.x-x,island.z-z)-island.r:80;
+     const rank=min(0,space-radius-5,d*(-1)-radius*.65,land.x+341-x);
+     if(rank>score){score=rank;best={x,z,y:-depth,radius,title,id:kind+id,kind}}
+     if(score===0)break;
+    }
+    return best;
+   }
+   const garden=site('reef','Recife das Rosas',-38,34,5.2,30,9384);
+   const grotto=site('grotto','Arcos de Madrepérola',28,42,9.8,26,8277);
+   const forest=site('forest','Bosque das Marés',-107,86,18,36,5450);
+   const meadow=site('meadow','Enseada dos Sirênios',105,54,5.6,24,6172);
+   const result={garden,grotto,forest,meadow,all:[garden,grotto,forest,meadow]};
+   if(banks.size>64)banks.clear();banks.set(id,result);return result;
+  }
+  function sites(x,z){return bank(round(x/size),round(z/size))}
+  function feature(x,z){
+   const a=x-round(x/size)*size,b=z-round(z/size)*size;
+   if(a<166||a>397||abs(b)>168)return null;
+   let d=1,best=null;
+   for(const q of sites(x,z).all){
+    const t=((x-q.x)**2+(z-q.z)**2)/(q.radius*q.radius);
+    if(t<d){d=t;best=q}
+   }
+   return best;
+  }
   function floorAt(x,z,base){
    const d=shore(x,z);
    if(d>30)return base;
    const n=noise(x/15,z/15,seed+774),w=noise(x/51,z/51,seed+657);
    const sand=d*(d>0?.135:.238)+min(1,abs(d)/9)*(n-.5)*1.4;
    if(d>=0)return mix(sand,base,ease((d-9)/21));
-   let y=mix(sand,-35-24*w-9*n,ease((-d-19)/77));
+   const offshore=-d,distal=noise(x/93,z/93,seed+822),ridge=noise(x/7,z/7,seed+333);
+   const width=37+distal*66;
+   const bankEnd=ease((offshore-width+7)/27),drop=ease((offshore-width-17)/54);
+   const arch=nearby(x,z);
+   const edge=abs(x-(round((x-408)/size)*size+408));
+   const channel=ease((60-edge)/38);
+   const ripple=sin(.42*x+.21*z+5*n)*.29+sin(.25*x-.49*z)*.18;
+   const terraces=1.53*sin(8.8*w+2.1*n)+1.24*(ridge-.5)+ripple;
+   const shelf=-3.2-3.95*cap(offshore/width)+terraces+2.24*(n-.5);
+   const slope=-14-7*w+2.8*terraces;
+   const trough=-36-19*w-12*n+2.35*terraces-6*channel;
+   let y=mix(sand,min(-1.38,shelf),ease((offshore-9)/13));
+   y=mix(mix(y,slope,bankEnd),trough,max(drop,channel));
+   const q=feature(x,z);
+   if(q){
+    const v=hypot(q.x-x,q.z-z);
+    const u=q.kind==='grotto'?ease((q.radius-v)/11):ease((q.radius-v)/(q.radius*.47));
+    const relief=q.kind==='grotto'?0:q.kind==='forest'?1.75*terraces:.92*terraces;
+    y=mix(y,q.y+relief,u*ease(offshore/12));
+   }
    const island=local(x,z);
    if(island){
-    const a=x-island.x,b=z-island.z,r=hypot(a,b),k=island.r-r+4.2*(n-.5);
+    const r=hypot(x-island.x,z-island.z),k=island.r-r+4.2*(n-.5);
     const h=k*(k<4?.287:.42)+ease((k-3)/9)*(island.k===1?8:4)*w;
-    y=mix(y,h,ease((min(51-abs(x-102*floor(x/102)-51),51-abs(z-102*floor(z/102)-51)))/9)*ease((k+17)/12));
+    const border=min(51-abs(x-102*floor(x/102)-51),51-abs(z-102*floor(z/102)-51));
+    y=mix(y,h,ease(border/9)*ease((k+19)/14));
    }
-   const c=nearby(x,z),v=hypot(x-c.x,z-c.z);
-   if(v<39)y=mix(y,c.y,ease((39-v)/24));
+   const v=hypot(x-arch.x,z-arch.z);
+   if(v<47)y=mix(y,arch.y+(arch.hot?1.85*terraces:0)*ease((v-15)/12),ease((47-v)/32));
    return y;
+  }
+  // O leito e a coluna de água podem ter moradores diferentes.
+  function habitat(x,z,h){
+   const q=feature(x,z);
+   if(q?.kind==='garden'||q?.kind==='reef')return 0;
+   if(q?.kind==='meadow')return 5;
+   if(q?.kind==='forest'&&h< -7)return 1;
+   const c=nearby(x,z);
+   if(c.hot&&hypot(c.x-x,c.z-z)<36&&h< -33)return 6;
+   if(h< -32)return 3;
+   if(h< -21)return 8;
+   const n=noise(x/38,z/38,seed+803);
+   if(h< -8.5)return n>.39?1:8;
+   return n<.38?5:0;
+  }
+  function chamber(x,z){
+   const c=nearby(x,z);
+   if(abs(x-c.x)<16&&abs(z-c.z)<16)return c;
+   return sites(x,z).grotto;
+  }
+  function zone(x,y,z,h){
+   if(cave(x,y,z)){
+    const q=chamber(x,z);
+    return q.hot?6:q.kind==='grotto'?7:4;
+   }
+   if(h< -24&&y>max(-21,h+14))return 2;
+   return habitat(x,z,h);
+  }
+  // Uma rota por canal oceânico. Ilhas têm prioridade, inclusive em saves antigos.
+  const routes=new Map();
+  function crossing(i,j){
+   const id=i+','+j;
+   if(routes.has(id))return routes.get(id);
+   let route=null;
+   for(let n=0;n<12&&!route;n++){
+    const x=i*size+(n===11?408:399+round(hash(i+n,j,seed+441)*18));
+    const z=j*408-111+round(hash(i,j+n,seed+442)*147);
+    let clear=true;
+    for(let u=-9;u<=9&&clear;u+=3)for(let v=-42;v<=42;v+=7){
+     if(floorAt(x+u,z+v,1)>-27){clear=false;break}
+    }
+    if(clear)route={kind:'crossing',id:'whale'+id,x,z,y:-12,title:'Canal das Baleias',phase:hash(i,j,seed+144)*PI*2};
+   }
+   if(routes.size>36)routes.clear();routes.set(id,route);return route;
+  }
+  function passage(x,z){return crossing(round((x-405)/size),round((z+38)/408))}
+  function migration(x,z){
+   const current=passage(x,z);
+   if(current)return current;
+   const options=[passage(x,z-408),passage(x,z+408),passage(x-size,z),passage(x+size,z)];
+   const dist=q=>hypot(q.x-x,q.z-z);
+   return options.filter(Boolean).sort((a,b)=>dist(a)-dist(b))[0];
   }
   function route(x,z){
    const i=round(x/size),j=round(z/size),dest=[];
@@ -105,21 +234,24 @@ const Ocean=(()=>{
    }
    for(const q of dest.sort(order))if(!chosen.some(v=>v.k===q.k)&&chosen.length<3)chosen.push(q);
    for(const q of dest)if(!chosen.includes(q)&&chosen.length<3)chosen.push(q);
-   return [nearby(x,z),small.sort(order)[0],...chosen].filter(Boolean);
+   const near=nearby(x,z),sector=round((x-384)/size),level=round((z-170)/408);
+   const other=[vault(sector,level+1),vault(sector,level-1)].sort(order)[0];
+   const q=sites(x,z);
+   return [near,other,...q.all,migration(x,z),small.sort(order)[0],...chosen].filter(Boolean);
   }
   function coast(x,z){
    const island=shore(x,z)<0?local(x,z):null;
    return island&&hypot(x-island.x,z-island.z)<island.r+8?island:continent(round(x/size),round(z/size));
   }
   function roof(x,z,r=0){
-   const c=nearby(x,z),a=abs(c.x-x),b=abs(c.z-z);
+   const c=chamber(x,z),a=abs(c.x-x),b=abs(c.z-z);
    if(a>7.4+r||b>10+r||shore(c.x,c.z)>0)return null;
    const h=6.7+.56*cos((z-c.z)*.87);
    return {top:c.y+10.6-.073*a*a,bottom:c.y+(a+r>5.7?-.8:h-.102*(a+r)**2),c};
   }
   function blocked(x,y,z,r=0){const b=roof(x,z,r);return !!b&&y+r>b.bottom&&y-r<b.top}
   function cave(x,y,z){const b=roof(x,z);return !!b&&y<=b.bottom+.1}
-  return {shore,continent,climate,coast,floorAt,nearby,route,local,roof,blocked,cave};
+  return {shore,continent,climate,coast,floorAt,nearby,route,local,roof,blocked,cave,sites,feature,habitat,zone,chamber,passage};
  }
  function ready(p){
   const o=p.outfit||{};p.outfit={};
@@ -138,97 +270,128 @@ const Ocean=(()=>{
   if(k==='headlamp')p.dark=false;
   p.air=p.dive?min(p.air,capacity(p)):capacity(p);
  }
- const hostile=[10,12,13];
+ const hostile=[10,12,13,19,20];
  const eye=p=>p.y+1.55;
  const dist=(p,v)=>hypot(v.x-p.x,v.y-eye(p),v.z-p.z);
  function field(W,w,s){
   const cache=new Map(),hash=(x,z,n)=>W.hash(x,z,w.seed+n);
-  const pools=[[0,1,2,0,2,3],[4,5,6],[7,8,8,8,9],[10,11,12,11]];
-  const school=[6,4,7,1,2,5,2,1,4,1,1,3,1,1,1,6];
-  function tiles(i,j){
+  const pools=[[0,1,2,0,2,3],[4,5,6],[7,8,8,8],[10,11,11,12],[],[17,17,3],[20],[],[21,7,21]];
+  const school=[4,3,5,1,2,4,2,1,3,1,1,2,1,1,1,5,1,4,4,1,1,3];
+  // Os peixes usam bancos de 12 m. Recursos conservam os identificadores dos saves.
+  const groups=new Map();
+  function group(i,j){
+   const id=i+','+j;
+   if(groups.has(id))return groups.get(id);
+   if(groups.size>1800)groups.delete(groups.keys().next().value);
+   let g=null;
+   const x=i*12+2+8*hash(i,j,748),z=j*12+2+8*hash(i,j,749),n=hash(i,j,750);
+   if(n<.86){
+    const h=w.height(x,z);
+    if(h< -1.3&&w.wet(x,z)&&!w.ocean.roof(x,z,4)){
+     let k=w.ocean.habitat(x,z,h);
+     if(h< -32&&hash(i,j,774)<.36)k=2;
+     const a=pools[k],kind=a[floor(hash(i,j,752)*a.length)];
+     if(n<[.84,.65,.46,.40,0,.51,.28,0,.55][k]&&kind!=null){
+      const y=k===2?-6-12*hash(i,j,775):h+min(-h*.67,kind===3?.69:1.2+hash(i,j,753)*(k===3?8:k===1?11:4));
+      g={x,z,y,kind,phase:n*19};
+     }
+    }
+   }
+   groups.set(id,g);return g;
+  }
+  function supplies(i,j){
    const id=i+','+j;
    if(cache.has(id))return cache.get(id);
-   if(cache.size>380)cache.clear();
-   const groups=[],loot=[],tile={groups,loot};
-   cache.set(id,tile);
-   const x=8*i+1+6*hash(i,j,748),z=8*j+1+6*hash(i,j,749),h=w.height(x,z);
-   const kelp=h<-6&&h>=-17;
-   if(h<-.94&&w.wet(x,z)){
-    const n=hash(i,j,750),k=h>-6?0:kelp?1:h<-26?3:2;
-    if(n<(k===0?.9:k===1?.82:.55)&&!w.ocean.roof(x,z,1.8)){
-     const a=pools[k],kind=a[floor(hash(i,j,752)*a.length)];
-     groups.push({x,z,y:h+min(-h*.56,kind===3?.51:1+hash(i,j,753)*(k===3?11:4)),kind,phase:n*19});
-    }
-    if(h<-24&&hash(i,j,774)<.35)groups.push({x,z,y:-8-10*n,kind:n<.18?7:n<.94?8:9,phase:8*n});
-   }
+   if(cache.size>384)cache.delete(cache.keys().next().value);
+   const loot=[];cache.set(id,loot);
    for(let l=0;l<3;l++){
-    const X=i*8+hash(i,j,764+l)*8,Z=j*8+hash(i,j,769+l)*8,H=w.height(X,Z);
-    if(H>-.9||!w.wet(X,Z)||w.ocean.roof(X,Z))continue;
-    const a=hash(i,j,780+l);
-    const kind=H> -6?(a<.23?'coral':a<.31?'pearl':a<.42?'kelp':null):
-     H> -17?(a<.49?'kelp':a<.63?'copper':null):a<.18?'copper':a<.31?'pearl':a<.42&&H< -27?'abyss':null;
-    if(kind)loot.push({kind,x:X,y:H+.36,z:Z,id:'tide'+id+':'+l});
+    const x=i*8+hash(i,j,764+l)*8,z=j*8+hash(i,j,769+l)*8,h=w.height(x,z);
+    if(h>-.9||!w.wet(x,z)||w.ocean.roof(x,z))continue;
+    const a=hash(i,j,780+l),zone=w.ocean.habitat(x,z,h);
+    const kind=zone===0?(a<.19?'coral':a<.25?'pearl':null):
+     zone===1||zone===5?(a<.24?'kelp':a<.29?'copper':null):a<.13?'copper':a<.19?'pearl':a<.29&&h< -27?'abyss':null;
+    if(kind)loot.push({kind,x,z,y:h+.36,id:'tide'+id+':'+l});
    }
-   return tile;
+   return loot;
   }
+  let distant=new WeakMap();
   let resident=new WeakMap();
   const state=new Map();
   function injure(f,damage,stun=1.16){
    const status={hp:f.hp-damage,hit:s.time,day:s.day,stun};
-   state.set(f.id,status);resident=new WeakMap();
+   state.set(f.id,status);resident=new WeakMap();distant=new WeakMap();
    if(state.size>192)state.delete(state.keys().next().value);
    return status.hp;
   }
-  function sample(p,force=false){
+  function sample(p,force=false,reach=31,visual=false){
    const list={fish:[],loot:[]};
-   if(!p.swim&&!p.pilot&&!p.dive)return list;
-   const prev=resident.get(p),t=s.time;
-   if(!force&&prev&&abs(prev.t-t)<.057&&hypot(p.x-prev.x,p.z-prev.z,p.y-prev.y)<.55)return prev.list;
+   if(!visual&&!p.swim&&!p.pilot&&!p.dive)return list;
+   const frames=visual?distant:resident,prev=frames.get(p),t=s.time;
+   if(!force&&prev&&prev.reach===reach&&abs(prev.t-t)<(visual?.046:.057)&&hypot(p.x-prev.x,p.z-prev.z,p.y-prev.y)<.55)return prev.list;
    const X=floor(p.x/8),Z=floor(p.z/8),depth=eye(p);
    const add=q=>{if((s.taken?.[q.id]||0)<=s.day&&dist(p,q)<28)list.loot.push(q)};
    function shoal(g){
-    const {x,z,y,kind,phase}=g,inside=kind>=13;
-    if(hypot(x-p.x,z-p.z,y-depth)>35)return;
-    const scale=species[kind][2],slow=[11,3,4,14].includes(kind);
-    const radius=inside?1.56:kind===9?7.4:scale>1.9?4.1:slow?.81:2.2;
-    const turn=t*(slow?.26:kind===9?.185:.49)+phase;
+    const {x,z,y,kind,phase}=g,inside=!!g.inside;
+    const whale=kind===9,manatee=kind===16,scale=species[kind][2],slow=[11,3,4,14,16].includes(kind);
+    const limit=max(min(reach,31),reach*(scale<.7?.56:scale<1.42?.78:1));
+    if(hypot(x-p.x,z-p.z,y-depth)>limit+(whale?40:manatee?10:6))return;
+    const radius=inside?1.56:manatee?7.2:scale>1.9?4.1:slow?.81:2.2;
+    const turn=t*(whale?PI/30:manatee?PI/15:slow?.26:.49)+phase;
     for(let a=0;a<school[kind];a++){
-     const v=turn+.16*a,r=radius*(.82+.061*a),X=x+r*sin(v)+.44*sin(a*1.7),Z=z+r*.78*cos(v)+.47*cos(a*3.4);
+     const v=turn+.16*a,r=radius*(.82+.061*a);
+     const X=x+(whale?6.5*sin(2*v):r*sin(v)+.44*sin(a*1.7));
+     const Z=z+(whale?36*cos(v):r*.78*cos(v)+.47*cos(a*3.4));
      const bed=w.height(X,Z);
      if(bed> -max(.94,scale*.6)||!w.wet(X,Z))continue;
-     let Y=max(bed+.22+scale*.28,min(-.46,y+.31*sin(t*.94+a+phase)+.29*cos(a*4)));
+     const Y=whale?-12+5*sin(2*v+.82):max(bed+.22+scale*.28,min(-.55,y+.31*sin(t*.94+a+phase)+.29*cos(a*4)));
      if(w.ocean.blocked(X,Y,Z,scale*.28)||inside!==w.ocean.cave(X,Y,Z))continue;
      const d=hypot(p.x-X,p.z-Z,depth-Y);
-     if(d>31||d>16&&scale<.7&&a>1)continue;
+     if(d>limit)continue;
      const id='fish'+round(x*10)+','+round(z*10)+':'+kind+':'+a;
      if(s.taken?.[id]>s.day)continue;
      const hit=state.get(id),age=hit?.day===s.day?t-hit.hit:Infinity;
-     const hp=age<35?hit.hp:kind===12?188:kind===10?115:kind===13?83:round(17+scale*11);
+     const hp=age<35?hit.hp:kind===19?310:kind===20?98:kind===9?520:kind===16?150:kind===12?188:kind===10?115:kind===13?83:round(17+scale*11);
      const flee=age<(hit?.stun||0),attack=hostile.includes(kind)&&!flee;
-     let xx=X,zz=Z,yy=Y,yaw=Math.atan2(-cos(v),-.78*sin(v));
-     if(d<10&&(flee||attack&&d>1.05)){
-      const lunge=flee?-2.5*sin(PI*age/hit.stun):min(d-.72,3.6)*ease((10-d)/4)*(.55+.45*sin(2.9*t+phase));
+     let xx=X,zz=Z,yy=Y,yaw=whale?Math.atan2(13*cos(2*v),36*sin(v)):Math.atan2(cos(v),.78*sin(v));
+     if(d<(kind===20?5:10)&&(flee||attack&&d>1.05)){
+      const lunge=flee?-2.5*sin(PI*age/hit.stun):min(d-.72,kind===19?6.3:3.6)*ease(((kind===20?5:10)-d)/4)*(.55+.45*sin(2.9*t+phase));
       const f=lunge/max(.1,d),x2=X+(p.x-X)*f,y2=Y+(depth-Y)*f,z2=Z+(p.z-Z)*f;
-      if(y2>=w.height(x2,z2)+.49&&y2<=-.42&&!w.ocean.blocked(x2,y2,z2,.35)&&inside===w.ocean.cave(x2,y2,z2)){xx=x2;yy=y2;zz=z2;yaw=Math.atan2(X-p.x,p.z-Z)+(flee?PI:0)}
+      if(y2>=w.height(x2,z2)+.49&&y2<=-.42&&!w.ocean.blocked(x2,y2,z2,.35)&&inside===w.ocean.cave(x2,y2,z2)){xx=x2;yy=y2;zz=z2;yaw=Math.atan2(p.x-X,Z-p.z)+(flee?PI:0)}
      }
-     list.fish.push({id,x:xx,y:yy,z:zz,kind,yaw,phase:phase+a*1.3,scale,d:hypot(xx-p.x,zz-p.z,yy-depth),hp,flee,flash:age<.16});
+     list.fish.push({id,x:xx,y:yy,z:zz,kind,yaw,limit,phase:phase+a*1.3,scale,d:hypot(xx-p.x,zz-p.z,yy-depth),hp,flee,flash:age<.16});
     }
    }
    for(let i=X-4;i<=X+4;i++)for(let j=Z-4;j<=Z+4;j++){
-    if(hypot(i*8+4-p.x,j*8+4-p.z)>36)continue;
-    const block=tiles(i,j);
-    for(const a of block.loot)add(a);
-    for(const g of block.groups)shoal(g);
+    if(hypot(i*8+4-p.x,j*8+4-p.z)<34)for(const a of supplies(i,j))add(a);
    }
-   const q=w.ocean.nearby(p.x,p.z);
-   if(W.distance(q,p)<42){
+   const R=Math.ceil((reach+6)/12),cx=floor(p.x/12),cz=floor(p.z/12);
+   for(let i=cx-R;i<=cx+R;i++)for(let j=cz-R;j<=cz+R;j++){
+    if((i*12+6-p.x)**2+(j*12+6-p.z)**2>(reach+13)**2)continue;
+    const g=group(i,j);if(g)shoal(g);
+   }
+   const shelf=w.ocean.sites(p.x,p.z);
+   for(const q of [w.ocean.nearby(p.x,p.z),shelf.grotto]){
+    if(W.distance(q,p)>reach+12||!w.ocean.roof(q.x,q.z))continue;
+    const shallow=q.kind==='grotto',kinds=q.hot?[20,19,20]:shallow?[18,3,18]:[13,14,15];
     for(let i=0;i<3;i++){
-     add({kind:'abyss',x:q.x+2*sin(i*2),z:q.z+(i-1)*5,y:q.y+.59,id:q.id+':'+i});
-     shoal({kind:13+i,x:q.x,z:q.z+4*(i-1),y:q.y+2.6+.98*sin(i*3),phase:4*i});
+     add({kind:shallow?i===1?'pearl':'coral':'abyss',x:q.x+2*sin(i*2),z:q.z+(i-1)*5,y:q.y+.59,id:q.id+':'+i});
+     const offset=q.hot||shallow?1.94*(i-1):0;
+     shoal({kind:kinds[i],x:q.x+offset,z:q.z+4*(i-1),y:q.y+2.6+.98*sin(i*3)+offset*.36,phase:4*i,inside:true});
     }
    }
-   resident.set(p,{list,t,x:p.x,y:p.y,z:p.z});return list;
+   const m=shelf.meadow;
+   if(W.distance(m,p)<reach+9)shoal({x:m.x,y:-3.5,z:m.z,kind:16,phase:hash(m.x,m.z,551)*6.28});
+   if(abs(p.x-408-round((p.x-408)/size)*size)<reach+30){
+    // Inclua também os canais adjacentes para que a baleia não suma na divisa.
+    for(const offset of [-408,0,408]){
+     const j=round((p.z+38+offset)/408);
+     if(abs(p.z-(j*408-38))>reach+114)continue;
+     const q=w.ocean.passage(p.x,p.z+offset);if(q)shoal({...q,kind:9});
+    }
+   }
+   frames.set(p,{list,t,reach,x:p.x,y:p.y,z:p.z});return list;
   }
+  const visible=(p,reach)=>sample(p,false,reach,true);
   function recent(p){
    const out=[];
    if(p.swim&&state.size)for(const f of sample(p).fish){
@@ -238,13 +401,13 @@ const Ocean=(()=>{
   }
   function receive(rows){
    if(!Array.isArray(rows))return;
-   state.clear();resident=new WeakMap();
+   state.clear();resident=new WeakMap();distant=new WeakMap();
    for(const row of rows.slice(0,80))if(Array.isArray(row)){
     const [id,hp,hit,stun]=row;
     if(typeof id==='string'&&id.startsWith('fish')&&[hp,hit,stun].every(Number.isFinite))state.set(id,{hp,hit,stun,day:s.day});
    }
   }
-  return {sample,injure,recent,receive};
+  return {sample,visible,injure,recent,receive};
  }
  function create(W,w,s,say,hurt,away,mobs,magic,players){
   s.taken??={};
@@ -322,7 +485,7 @@ const Ocean=(()=>{
    if(pick.op==='scan'){
     if(p.logs.includes(v.kind))return say(p,species[v.kind][0]+' • Já está no diário.','ping');
     p.logs.push(v.kind);p.xp+=18;
-    const reward=p.logs.length===8?'pearl':p.logs.length===16?'abyss':null;
+    const reward=p.logs.length===8?'pearl':p.logs.length===16?'abyss':p.logs.length===species.length?'diamond':null;
     if(reward)W.give(p,reward,3);
     say(p,species[v.kind][0]+' • +18 XP'+(reward?' • +3 '+W.names[reward]:''),'ping');
    }else if(!p.raid){
@@ -461,11 +624,11 @@ const Ocean=(()=>{
    }
    if(!p.dive||p.pilot||p.immune>0||p.ward>0)return;
    for(const v of life.sample(p).fish)if(!v.flee&&hostile.includes(v.kind)&&v.d<1.15+v.scale*.36&&clear(p,v)){
-    hurt(p,v.kind===12?17:11);p.immune=max(p.immune,1.88);break;
+    hurt(p,v.kind===19?26:v.kind===12?17:11);p.immune=max(p.immune,1.88);break;
    }
   }
   return {...life,focus,control,move,tick,close,combat,advance,shots,effects,weapon};
  }
- return {size,items,slots,slotNames,wear,diving,armor,climates,labels,species,map,capacity,charge,lit,powered,worn,defense,ready,equip,create};
+ return {ranges,graphics,size,items,slots,slotNames,wear,diving,armor,climates,labels,species,map,capacity,charge,lit,powered,worn,defense,ready,equip,create};
 })();
 if(typeof module!=='undefined')module.exports=Ocean;

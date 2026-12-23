@@ -24,13 +24,17 @@ void main(){
   float swell=.37*sin(P.x*.28+P.z*.17+time*1.43)+.18*sin(P.z*.59-P.x*.18+time*1.94);
   P.y+=smoothstep(.0,.81,color.r)*(.044*sin(P.x*.72+time)*cos(P.z*.82+time)+swell*openSea*(1.+rain*.68));
  }
- if(mat==22.)P.x+=.073*sin(P.y*1.6+P.z+time*1.16);
+ if(mat==22.){
+  float flow=sin(P.y*.76+P.z*.6+time*1.16);
+  P.x+=.119*flow+.046*sin(P.z*.5-time);
+  P.z+=.061*flow;
+ }
  vec3 delta=P-eye;
  vec3 axis=normalize(cross(vec3(0,1,0),sun));
  vec3 q=P-center;
  S=vec3(dot(q,axis),dot(q,cross(sun,axis)),-dot(q,sun)*.45)/23.;
  float d=dot(delta,look);
- gl_Position=pass>0.?vec4(S,1.):vec4(dot(delta,right)*focal.x,dot(delta,up)*focal.y,d*1.00055-.085,d);
+ gl_Position=pass>0.?vec4(S,1.):vec4(dot(delta,right)*focal.x,dot(delta,up)*focal.y,d*1.00031-.085,d);
 }`;
 const air=`float rand2(vec2 p){
  vec3 a=fract(p.xyx*.1031);a+=dot(a,a.yzx+33.33);return fract((a.x+a.y)*a.z);
@@ -208,7 +212,7 @@ void main(){
   vec4 l=fires[i];vec3 d=l.xyz-P;
   if(material!=2.)rgb+=(l.w>0.?vec3(1.,.47,.112):vec3(.119,.57,.934))*(base+.14)*abs(l.w)/(3.8+dot(d,d)*1.42);
  }
- float farFog=smoothstep(.37,1.,ds/dist);
+ float farFog=smoothstep(.49,1.,ds/dist);
  float low=1.-smoothstep(-2.,7.,P.y-center.y);
  float band=fieldNoise(P.xz*.051+vec2(.028,-.017)*time);
  float mist=smoothstep(3.,min(51.,dist*.68),ds)*(.108+.16*rain+low*(.075+band*.189));
@@ -221,7 +225,7 @@ void main(){
  rgb=mix(rgb,airColor,fog);
  if(shafts>.5&&lit>.5&&ds>.62&&material!=2.)rgb+=scattering(-v/ds,ds)*(1.-.68*fog);
  if(diveInfo.x>.0){
-  float dim=smoothstep(3.,46.,diveInfo.x),cave=diveInfo.z;
+  float dim=smoothstep(3.,46.,diveInfo.x),cave=min(1.,diveInfo.z);
   float sunlit=(.12+.88*day)*(1.-.89*cave);
   float above=max(dot(-v/ds,sun),0.);
   vec3 mistColor=mix(vec3(.027,.493,.567),vec3(.008,.041,.112),dim);
@@ -243,9 +247,13 @@ void main(){
   float lamp=diveInfo.y>0.?cone*smoothstep(.4,2.3,ds)*(diveInfo.y>1.5?2.6:1.84)/(1.+ds*ds*(diveInfo.y>1.5?.009:.024)):0.;
   if(!water&&material!=2.)rgb+=base*vec3(.87,.984,1.)*lamp*(.26+.74*max(0.,dot(n,v/ds)));
   rgb/=1.+max(vec3(0.),rgb-.78)*.86;
-  float falloff=ds*(.032+.044*dim+.018*cave);
+  if(diveInfo.z>1.5){
+   mistColor=vec3(.126,.024,.052);
+   if(material!=2.)rgb+=base*vec3(1.42,.284,.118)*(.34+.61*warp);
+  }
+  float falloff=ds*(mix(.030,.011,smoothstep(60.,190.,dist))+.021*dim+.014*cave);
   vec3 transmission=exp(-falloff*vec3(1.57,1.08,.99));
-  rgb=mix(mistColor,rgb,transmission);
+  rgb=mix(mistColor,rgb,transmission*(1.-smoothstep(.72,1.,ds/dist)));
   vec2 ray=(P.xz+P.y*vec2(.36,-.22))*.067;
   float shaftsW=fieldNoise(ray+time*.029)*fieldNoise(ray*4.1-vec2(.08,.0)*time);
   rgb+=sunbeam*shaftsW*.47*smoothstep(.0,13.,ds)*(.44+.56*above);
@@ -279,7 +287,7 @@ void main(){
  if(diveInfo.x>0.){
   float dim=smoothstep(3.,46.,diveInfo.x);
   vec3 sea=mix(vec3(.027,.493,.567),vec3(.008,.041,.112),dim);
-  gl_FragColor=vec4(sea*(.32+.68*(.12+.88*day)*(1.-.89*diveInfo.z)),1.);return;
+  gl_FragColor=vec4(sea*(.32+.68*(.12+.88*day)*(1.-.89*min(1.,diveInfo.z))),1.);return;
  }
  float h=max(.001,ray.y),s=clamp(dot(ray,sun),0.,1.);
  vec3 zen=mix(vec3(.022,.038,.124),vec3(.046,.394,.772),day);
