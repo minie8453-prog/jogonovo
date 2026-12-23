@@ -17,6 +17,7 @@ const Expedition=(()=>{
   return [Voyage.biomes[q.kind]+' · '+d+' m',bearing(g.p,q)+' &nbsp; X '+q.x+' &nbsp; Z '+q.z+'<br>'+paths[q.kind]];
  }
  function sailing(q){
+  if(q.pocket)return 'Abertura no fundo a '+Math.round(-q.y)+' m. Desça pelo centro e nade para o lado. Para sair, volte ao centro e suba com Espaço.';
   if(q.kind==='reef')return 'Rasos de areia e coral • Procure pequenos cardumes entre as colônias.';
   if(q.kind==='meadow')return 'Pradarias abrigadas • O peixe-boi passeia junto ao capim-marinho.';
   if(q.kind==='forest')return 'Algas gigantes • Procure lulas entre as folhas e colete brotos dourados.';
@@ -32,12 +33,12 @@ const Expedition=(()=>{
   game.targets.push(...route);
   return '<div class="journey seaChart"><div class="eyebrow">Travessias &nbsp; / &nbsp; '+p.logs.length+' de '+Ocean.species.length+' espécies</div><h3>Diário de bordo</h3>'+
    '<p>Comece em C · Mergulho. Vista as peças em I · Vestir. Entre na água e segure Q para descer ou Espaço para subir. Nade na direção da mira. E registra animais e coleta materiais. J embarca e desembarca. K troca a bateria. L controla a lanterna.</p>'+
-   '<p>Use R ou a roda para alternar entre a lança e o arpão. Clique para atacar. O botão direito afasta predadores e consome 30 de fôlego. A concha de choque amplia a proteção. No Náutilo, o sonar gasta 3 s de bateria por tiro e a defesa gasta 6 s.</p>'+
+   '<p>Use R ou a roda para alternar entre a lança e o arpão. Clique e solte para atacar. Segure para carregar a lança (0,72 s) ou o arpão (1,12 s). Solte para ganhar alcance e dano. O botão direito afasta predadores e consome 30 de fôlego. A concha de choque amplia a proteção. No Náutilo, o sonar gasta 3 s de bateria por tiro e a defesa gasta 6 s.</p>'+
    route.map(q=>{
     const active=game.track?.kind===q.kind&&q.x===game.track.x&&q.z===game.track.z;
     return '<div class="destination"><div><b>'+q.title+'</b><small>'+bearing(p,q)+' &nbsp; '+round(distance(p,q))+' m &nbsp; · &nbsp; X '+q.x+' &nbsp; Z '+q.z+'</small><small>'+sailing(q)+'</small></div>'+btn('track:'+(active?'':q.kind),active?'Retirar':'Marcar')+'</div>';
    }).join('')+'<h3>Vida marinha</h3><p>Uma nova espécie vale 18 XP. Ao registrar oito, ganhe três pérolas. Com 16, ganhe três prismas abissais. Complete o diário e receba três diamantes.</p>'+
-   Ocean.labels.map((label,j)=>'<div class="destination"><div><b>'+label+'</b><small>'+Ocean.species.map(([name,zone],i)=>zone!==j?'':p.logs.includes(i)?'✓ '+name:'?').filter(Boolean).join(' &nbsp; · &nbsp; ')+'</small></div></div>').join('')+'</div>';
+   Ocean.labels.slice(0,9).map((label,j)=>'<div class="destination"><div><b>'+label+'</b><small>'+Ocean.species.map(([name,zone],i)=>zone!==j?'':p.logs.includes(i)?'✓ '+name:'?').filter(Boolean).join(' &nbsp; · &nbsp; ')+'</small></div></div>').join('')+'</div>';
  }
  function air(p){
   if(!p.swim&&!p.pilot)return '';
@@ -59,9 +60,12 @@ const Expedition=(()=>{
   }else if(sea.close(p))hint='<kbd>J</kbd> Embarcar no Náutilo';
   if(p.pilot&&p.battery<1)hint='Sem energia &nbsp; · &nbsp; K trocar bateria &nbsp; · &nbsp; J sair';
   if(!Ocean.powered(p)&&p.dive&&p.air<=12)hint='<strong class="missing">Pouco ar • Segure Espaço para subir</strong>';
+  if(p.priming&&(p.air>12||!p.dive))hint='<div class="drawMeter '+(p.seaDraw>=1?'ready':'')+'"><i style="width:'+Math.round(p.seaDraw*100)+'%"></i></div>'+hint;
   set('prompt',hint);
   const cooldown=p.ward>0?'Protegido':p.wardCD>0?Math.ceil(p.wardCD)+' s':p.energy<30&&!p.pilot?'Sem fôlego':p.pilot&&p.battery<6?'Sem carga':'Pronta';
-  set('quick','<div class="seaBelt"><div>'+icon('wave')+'<span><small>'+(p.pilot?'Clique · −3 s':'Clique · R troca')+'</small>'+(p.pilot?'Sonar de impacto':names[tool]||'C · Mergulho')+'</span></div><div>'+icon('shield')+'<span><small>Direito · '+(p.pilot?'−6 s':p.bag.shellGuard?'Concha':'Repulsão')+'</small>'+cooldown+'</span></div></div>');
+  const progress=Math.round(100*(p.seaDraw||0));
+  const action=p.priming?(progress===100?'Solte para atacar':'Carregando · '+progress+'%'):p.seaCD>0?'Recarga · '+p.seaCD.toFixed(1)+' s':'Segure e solte · R troca';
+  set('quick','<div class="seaBelt"><div>'+icon('wave')+'<span><small>'+(p.pilot?'Clique · −3 s':action)+'</small>'+(p.pilot?'Sonar de impacto':names[tool]||'C · Mergulho')+'</span></div><div>'+icon('shield')+'<span><small>Direito · '+(p.pilot?'−6 s':p.bag.shellGuard?'Concha':'Repulsão')+'</small>'+cooldown+'</span></div></div>');
   set('tips','<kbd>Q</kbd> Descer &nbsp; <kbd>Espaço</kbd> Subir<br><kbd>J</kbd> '+(p.pilot?'Sair':'Embarcar')+' &nbsp; <kbd>K</kbd> Bateria<br><kbd>E</kbd> Coletar &nbsp; <kbd>L</kbd> Luz');
   set('info','<strong>'+(!tool?'Fabrique uma lança':p.pilot?'Náutilo · '+(p.bag.cell||0)+' baterias extras':'Armadura · '+Ocean.defense(p)+'%')+'</strong><br><kbd>I</kbd> Vestir &nbsp; <kbd>C</kbd> Fabricar');
  }
@@ -101,7 +105,7 @@ const Expedition=(()=>{
    const unit=id==='rainVolume'?'%':' m',v=clamp(opt[id]??defaults[scene?.soft?0:opt.quality],lo,hi);
    return '<label><span>'+label+'<output>'+v+unit+'</output></span><input data-setting="'+id+'" data-unit="'+unit+'" type="range" min="'+lo+'" max="'+hi+'" value="'+v+'"></label>';
   }).join('');
-  const bits=[['grass','Grama'],['shadows','Sombras'],['rays','Feixes de luz']];
+  const bits=[['grass','Grama'],['shadows','Sombras'],['rays','Feixes de luz'],['reflections','Reflexos na água']];
   return '<div class="tuning">'+sliders+'</div><small>As copas respeitam o alcance dos objetos, e todos respeitam o horizonte. Distâncias maiores exigem mais da placa de vídeo.</small><div class="switches">'+bits.map(([key,v])=>{
    const off=key!=='grass'&&(opt.low||scene?.soft);
    return '<label>'+v+' <input data-setting="'+key+'" type="checkbox" '+(off?'disabled':opt[key]!==false?'checked':'')+'></label>';

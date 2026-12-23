@@ -183,7 +183,9 @@ test('Mergulho, slots de roupa, rotas do oceano e barra de combate usam os contr
  run('Object.assign(game.p,{x:393,z:180,y:-6,dive:true,swim:true,battery:145});hud(game)');
  assert.match(el('objective').innerHTML,/Gruta das Lanternas/);
  assert.match(el('vitals').innerHTML,/26 s/);
- key('KeyR');events.viewmousedown({button:0});assert.equal(run('game.sim.sea.shots.length'),1);
+ key('KeyR');events.viewmousedown({button:0});
+ assert.equal(run('game.p.priming'),'speargun');assert.equal(run('game.sim.sea.shots.length'),0);
+ events.mouseup({button:0});assert.equal(run('game.sim.sea.shots.length'),1);
  events.viewmousedown({button:2});assert.ok(run('game.p.ward>0'));
  key('KeyJ');run('hud(game)');assert.match(el('quick').innerHTML,/Sonar/);assert.match(el('vitals').innerHTML,/∞/);
  key('KeyJ');assert.ok(run('game.p.moored&&!game.p.pilot'));

@@ -108,8 +108,18 @@ function Soft3D(canvas,transparent=false){
        const col=r0+(ra*a+rb*b)/d,edge=col+wave*.031;
        if(edge<.045||abs(edge-.162)<.012&&wave>.1)pixels[idx]=waterFoam;
        else{
-        const L=min(1,max(0,1-col*.56)),shine=wave*.018+max(0,wave-1.6)*.272;
-        pixels[idx]=pack((.069+.191*L+shine)*strength+hr*.097,(.231+.271*L+shine)*strength+hg*.141,(.292+.175*L+shine)*strength+hb*.161);
+        const L=min(1,max(0,1-col*.28)),sx=(x-hw)/fx,sy=(hh-j)/fy,unit=1/sqrt(1+sx*sx+sy*sy);
+        const rise=(sy*uy+vy)*unit,tilt=min(1,abs(rise+wave*.034));
+        const solar=max(0,min(1,((sx*rx+sy*ux+vx)*lx+(sx*rz+sy*uz+vz)*lz)*unit+tilt*ly));
+        const shine=wave*.016+max(0,wave-1.63)*.23+solar**72*(.53+.36*wave);
+        if(below){
+         const window=max(0,min(1,(tilt-.636)*13)),sun=(.27+.73*day)*(1-.8*dim)*(1-.87*min(1,cavern));
+         pixels[idx]=pack((.052+.19*window+shine)*sun,(.317+.41*window+shine)*sun,(.404+.49*window+shine)*sun);
+        }else{
+         const fresnel=.065+.81*(1-tilt)**3,clear=.63*L*(1-fresnel),bed=pixels[idx];
+         const l=strength*(1-fresnel)*(1-clear),m=fresnel*(1-clear),q=clear/255;
+         pixels[idx]=pack((.034+.093*L+shine)*l+hr*m+(bed&255)*q,(.25+.39*L+shine)*l+hg*m+(bed>>8&255)*q,(.36+.23*L+shine)*l+hb*m+(bed>>16&255)*q);
+        }
        }
       }else if(mode===8){
        const D=1/d;
@@ -119,7 +129,14 @@ function Soft3D(canvas,transparent=false){
         const v=ez+((x-hw)/fx*rz+(hh-j)/fy*uz+vz)*D;
         const grain=texture?.[(floor(u*62)&255)+((floor(v*62)&255)<<8)]||0;
         const patch=texture?.[(floor(u*14)&255)+((floor(v*14)&255)<<8)]||0;
-        if(surface===19)grit=.027*sin(u*11+v*19+patch*66);
+        if(surface===19){
+         grit=.027*sin(u*11+v*19+patch*66);
+         const y=ey+((hh-j)/fy*uy+vy)*D;
+         if(y<0&&y> -30){
+          const arc=abs(sin(2.3*u+sin(v*1.9+time*.86))+cos(2.48*v+cos(u*1.7-time*.52)));
+          grit+=.3*max(0,1-arc*4)**2*day*(1+y/30)*(1-.9*min(1,cavern));
+         }
+        }
         else if(surface===18||surface===21)grit=abs(patch+grain*.28)<.003?-.069:grain*.44;
         else grit=patch*(surface===17||surface===20?1.48:.73);
         grit=(grit+grain+((x*19+j*43+x*j%17&7)-3.5)*.004)*min(1,(27-D)*.085)*strength;

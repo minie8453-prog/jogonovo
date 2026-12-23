@@ -223,7 +223,12 @@ function Scene(canvas){
     g.gem(n.x,n.y+.23*size,n.z,size,size*.85,size,({crystal:0x66bfcc,shop:0xbd714c,shell:0xcc6445,copperRock:0x896657})[n.k]||0x777d7d);
    }
   }
+  // A borda do poço é estática e pertence ao lote que contém o seu centro.
+  if(water.a.length)for(const q of w.ocean.refuges(X+SIZE*.5,Z+SIZE*.5,SIZE*.72)){
+   if(floor(q.x/SIZE)===cx&&floor(q.z/SIZE)===cz)MarineArt.refuge(g,q);
+  }
   const block=gpu.upload(g.a);
+  block.above=surfaces.some(row=>row.some(v=>v.p[1]>-.1));
   if(water.a.length)block.water=gpu.upload(water.a);
   return block;
  }
@@ -498,7 +503,7 @@ function Scene(canvas){
      b=terrain(w,i,j,s,detail,p,low,treeRange,reefLevel);
      Object.assign(b,{i,j,detail,reefLevel,focusX:p.x,focusZ:p.z,stamp:w.stamp(i,j),mask:w.chunk(i,j).filter(n=>s.cut[n.id]).map(n=>n.id).join('/')});chunks.set(id,b);
     }
-    if(b){b.near=d<42;b.show=show;buffers.push(b)}
+    if(b){b.near=d<42;b.reflect=d<min(horizonRange,[0,58,84,110][quality]);b.show=show;buffers.push(b)}
    }
    if(!p.dive&&opt.grass!==false)pasture(w,s,eye,yaw,quality,ratio,buffers);
    const area=w.regions.zone(p.x,p.z);
@@ -572,6 +577,31 @@ function Scene(canvas){
     if(d<15)shade(dyn,animal.x,animal.z,animal.kind==='hen'?.345:.78,w.height,palette[w.biome(animal.x,animal.z)]);
     Wild.model(dyn,animal,t);
    }
+   for(const event of (game.away?game.impacts:game.sim.fauna?.impacts)||[]){
+    const {m,dx,dz,dead}=event,u=1-event.left/event.life;
+    if(distance(p,m)>creatureRange)continue;
+    const stone=event.enemy&&[2,5,8,14].includes(m.type);
+    if(dead&&event.enemy){
+     const first=dyn.size;
+     Atlas.beast(dyn,{...m,flash:0,wind:0,stun:1,root:0},p,t);
+     const angle=min(1,u*2.19)**2*1.49,c=cos(angle),s=sin(angle);
+     const fade=1-clamp((u-.74)/.26,0,1)**2;
+     for(let i=first;i<dyn.size;i+=10){
+      const x=dyn.data[i]-m.x,y=dyn.data[i+1]-m.y,z=dyn.data[i+2]-m.z;
+      const along=dx*x+dz*z,change=along*(c-1)+y*s;
+      dyn.data[i]=m.x+(x+dx*change)*fade;
+      dyn.data[i+1]=m.y+max(-.16,y*c-along*s)*fade-.41*u;
+      dyn.data[i+2]=m.z+(z+dz*change)*fade;
+     }
+    }else if(dead)Wild.model(dyn,{...m,run:0,flinch:0,fall:u},t);
+    dyn.place();
+    const a=min(1,u*event.life/.59);
+    if(a<1)for(let j=0;j<13;j++){
+     const h=.044*(1-a)*(.73+.28*cos(j));
+     dyn.gem(m.x+a*(.42*dx+.47*sin(j*5)),m.y+m.h*.48+a*(.82+.57*cos(j))-a*a*1.29,
+      m.z+a*(.42*dz+.47*cos(j*5)),h,h*.87,h*1.43,stone?0x98aeaf:j%2?0xc54242:0x842739,7,5);
+    }
+   }
    for(let m of game.mobs){
     if(!m.den&&distance(p,m)>creatureRange)continue;
     if(m.den){
@@ -599,13 +629,16 @@ function Scene(canvas){
     dyn.place(v.x,v.y,v.z,v.yaw);
     const q=Motion.pose(v===p?game.motion:game.remoteMotion,v,t);
     q.outfit=v.outfit;q.dark=v.dark;
-    if(v.dive){
-     q.swim=1;q.air=0;q.wrist=null;
-     dyn.joint([0,1.34,.518],0,-1.14+(v.pitch||0)*.61,0,()=>dyn.joint([0,-.76,0],0,0,0,()=>Art.hero(dyn,v.color,sin(t*6)*.79,0,'hand',false,q)));
-    }else Art.hero(dyn,v.color,q.step,q.swing,v.swim?'hand':q.k,false,q);
+    if(v.swim){
+     const tool=v.bag?game.sim.sea.weapon(v):v.marineTool;
+     Motion.swimmer(q,v,tool,t);
+     if(v.dive){
+      dyn.joint([0,1.34,.518],0,-1.14+(v.pitch||0)*.61,0,()=>dyn.joint([0,-.76,0],0,0,0,()=>Art.hero(dyn,v.color,q.step,0,q.k,false,q)));
+     }else Art.hero(dyn,v.color,q.step,0,q.k,false,q);
+    }else Art.hero(dyn,v.color,q.step,q.swing,q.k,false,q);
    }
-   for(let a of game.motion?.particles||[]){
-    const age=game.motion.clock-a.start,r=.053*(1-age/a.life);
+   for(const motion of [game.motion,game.remoteMotion])for(let a of motion?.particles||[]){
+    const age=motion.clock-a.start,r=.053*(1-age/a.life);
     dyn.place(a.x+a.vx*age,a.y+a.vy*age-5*age*age,a.z+a.vz*age,age*12);
     dyn.gem(0,0,0,r*.65,r*1.44,r*.69,a.col,a.wood||a.soil?0:2,3);
 
@@ -679,15 +712,19 @@ function Scene(canvas){
      for(let i=0;i<4;i++)arm.ball(x-.064+i*.042,y+.046,z-.057,.031,.065,.044,0xe8b080);
     }
    }else if(p.swim&&!game.part&&game.sim.sea){
-    const tool=game.sim.sea.weapon(p),f=p.seaCD||0;
+    const tool=game.sim.sea.weapon(p);
     if(p.pilot){
      for(const j of [-1,1]){
       arm.thread([[.58*j,-.36,-.52],[.636*j,-.316,-.57],[.717*j,-.068,-.627],[.693*j,.276,-.636],[.413*j,.437,-.649]],[.044,.046,.036,.029,.031],0x172f44,8);
       arm.log([.21*j,-.436,-.63],[.6*j,-.368,-.573],.046,.043,0xcb8132,8);
      }
     }else if(tool){
-     const spear=tool==='trident',u=spear?sin(PI*min(1,f/.57))**4:0;
-     arm.joint([.235-.081*u,-.238+.014*sin(3*t)+.073*u,-.33-.395*u+(spear?0:.088*max(0,f-.72))],-.113,.096,-.19,()=>MarineArt.gear(arm,tool,t),.69);
+     const m=Motion.marine(p,tool,t);
+     arm.joint(m.xyz,...m.rot,()=>MarineArt.gear(arm,tool,t,m),.69);
+    }
+    if(p.guardPose>0&&!p.pilot&&p.bag.shellGuard){
+     const u=sin(PI*p.guardPose/.62);
+     arm.joint([-.34+.188*u,-.68+.566*u,-.561],.12,.29,.32,()=>MarineArt.gear(arm,'shellGuard',t),.54);
     }
    }else if(!p.swim&&!game.part&&q.k!=='hand'){
     if(!opt.low)Motion.trail(arm,q,ratio);
@@ -701,9 +738,9 @@ function Scene(canvas){
   const veil=blend(blend(blend(0x484782,hue,day),0xffad8d,dusk*.79),0x788aa4,wet*.73);
   const dive=!lobby&&eye[1]<-.035&&w.wet(eye[0],eye[2])?max(.1,-eye[1]):0;
   const ceiling=dive&&w.ocean.cave(...eye)?w.ocean.chamber(eye[0],eye[2]):null;
-  const caveLight=!ceiling?0:ceiling.hot?2:ceiling.kind==='grotto'?.46:1;
+  const caveLight=!ceiling?0:ceiling.hot?2:ceiling.kind==='grotto'||ceiling.pocket&&!ceiling.deep?.46:1;
   const diveInfo=[dive,!lobby&&Oceanic.lit(p)?p.pilot?2:1:0,caveLight];
-  const env={diveInfo,veil,eye,look,right,up,sun,horizon,day,dusk,phase,light,shafts:lobby||low||opt.rays===false?0:high?11:6,dist:lobby?94:horizonRange,center:lobby?[0,0,-4]:[p.x,p.y,p.z],rain:wet,focal:[f/ratio,f],time:t,lit:!low&&opt.shadows!==false,fires};
+  const env={mirror:lobby||opt.reflections===false?0:[0,448,704,896][quality],diveInfo,veil,eye,look,right,up,sun,horizon,day,dusk,phase,light,shafts:lobby||low||opt.rays===false?0:high?11:6,dist:lobby?94:horizonRange,center:lobby?[0,0,-4]:[p.x,p.y,p.z],rain:wet,focal:[f/ratio,f],time:t,lit:!low&&opt.shadows!==false,fires};
   gpu.render(env,buffers,dyn.a,arm.a,dyn.halos,arm.halos);
   return {rain:wet,day,dusk,loaded:chunks.size,env};
  }

@@ -94,6 +94,7 @@ const Arcana=(()=>{
    if(m.carry!=null)drop(m);
    if(m.pin!=null)release(m);
    m.hp-=dmg;m.flash=.19;
+   fauna.impact?.(m,p,true);
    if(!m.voiceWait||m.hp<=0){
     hunt.sound(m,(m.hp>0?'pain-':'fall-')+m.type,21);m.voiceWait=.51;
    }

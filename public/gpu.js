@@ -34,7 +34,7 @@ void main(){
  vec3 q=P-center;
  S=vec3(dot(q,axis),dot(q,cross(sun,axis)),-dot(q,sun)*.45)/23.;
  float d=dot(delta,look);
- gl_Position=pass>0.?vec4(S,1.):vec4(dot(delta,right)*focal.x,dot(delta,up)*focal.y,d*1.00031-.085,d);
+ gl_Position=pass==1.?vec4(S,1.):vec4(dot(delta,right)*focal.x,dot(delta,up)*focal.y,d*1.00031-.085,d);
 }`;
 const air=`float rand2(vec2 p){
  vec3 a=fract(p.xyx*.1031);a+=dot(a,a.yzx+33.33);return fract((a.x+a.y)*a.z);
@@ -72,6 +72,9 @@ uniform vec3 eye,sun,light,horizon,veil,diveInfo,look;
 uniform float pass,time,dist,day,dusk,phase,rain,lit,shafts;
 uniform vec3 center;
 uniform sampler2D shade;
+uniform sampler2D mirrorMap;
+uniform vec2 viewSize;
+uniform vec3 right;
 uniform vec4 fires[4];
 ${air}
 float fieldNoise(vec2 p){
@@ -82,8 +85,53 @@ float shadow(vec2 p){
  vec2 c=texture2D(shade,p).rg;
  return step(S.z*.5+.497,c.x+c.y/255.);
 }
+// Células deformadas pela ondulação. A borda estreita e o halo perdem
+// contraste e alargam separadamente quando o leito se afasta da superfície.
+vec2 caustics(vec2 uv,float depth){
+ vec2 x=uv*.94;
+ x+=.26*vec2(sin(x.y*1.9+time*.82),cos(x.x*1.52-time*.71));
+ vec2 cell=floor(x),p=fract(x);
+ float a=8.,b=8.;
+ for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++){
+  vec2 g=vec2(float(i),float(j));
+  float h=6.28*rand2(cell+g);
+  vec2 d=g+.5+.34*vec2(cos(h+time*.74),sin(2.8*h-time*.53))-p;
+  float m=dot(d,d);
+  b=min(b,max(a,m));a=min(a,m);
+ }
+ float edge=(sqrt(b)-sqrt(a))*(1.+.23*sin(x.x*2.5+time));
+ float width=.032+.049*smoothstep(2.,21.,depth);
+ return vec2(1.-smoothstep(.0,width,edge),exp(-edge/(width*2.45)));
+}
+vec3 waves(vec2 x,float deep,float ds){
+ vec2 longWave=cos(dot(x,vec2(.28,.17))+time*1.43)*vec2(.1036,.0629)
+               +cos(dot(x,vec2(-.18,.59))+time*1.94)*vec2(-.0324,.1062);
+ vec2 y=vec2(dot(x,vec2(.81,.58)),dot(x,vec2(-.58,.81)));
+ float w=fieldNoise(y*1.29+vec2(.41,-.51)*time);
+ vec2 ripple=vec2(sin(y.x*5.5+y.y*3.1+time*2.11+w*4.),cos(y.y*10.7-time*2.36+w*6.));
+ vec2 grain=vec2(fieldNoise(x*5.14+time*.82),fieldNoise(x.yx*6.31-time))-.5;
+ vec2 slope=longWave*(.33+.71*deep)+(.044*ripple+.101*grain)*(1.-.87*smoothstep(6.,58.,ds));
+ return normalize(vec3(-slope.x*(1.+rain*.43),1.,-slope.y*(1.+rain*.43)));
+}
+vec3 skyTint(vec3 dir){
+ float h=clamp(dir.y,0.,1.);
+ vec3 zen=mix(vec3(.022,.038,.124),vec3(.046,.394,.772),day);
+ vec3 sky=mix(horizon,zen,smoothstep(.0,.96,sqrt(h)));
+ vec2 uv=dir.xz/(.17+h)+eye.xz*.0014;
+ float cloud=.64*fieldNoise(uv*2.4+time*.016)+.36*fieldNoise(uv*5.2+time*.024);
+ return mix(sky,vec3(.97,.91,.84)*(.27+.73*day),smoothstep(.54,.79,cloud)*.72);
+}
+vec3 surfaceView(vec3 dir,vec2 shift){
+ vec3 sky=skyTint(dir);
+ if(viewSize.x<1.)return sky;
+ vec2 uv=gl_FragCoord.xy/viewSize+shift;
+ float mask=smoothstep(0.,.054,min(min(uv.x,uv.y),min(1.-uv.x,1.-uv.y)));
+ return mix(sky,texture2D(mirrorMap,clamp(uv,.001,.999)).rgb,mask);
+}
+
 void main(){
- if(pass>0.){
+ if(pass>1.5&&P.y<-.035)discard;
+ if(pass==1.){
   // As folhas formam pequenas clareiras na projeção da luz. A máscara é
   // ancorada no mundo e todas as camadas da copa compartilham as frestas.
   if(M>9.5&&M<11.5){
@@ -120,30 +168,47 @@ void main(){
  bool water=material==1.||material==4.||material==13.;
  float alpha=1.;
  float shine=0.;
+ vec3 submerged=vec3(0.);
  if(water){
-  float depth=max(0.,C.r);
+  float depth=max(0.,C.r),deep=smoothstep(2.4,22.,depth);
+  vec3 view=v/max(.001,ds),wn=waves(P.xz,deep,ds);
   vec2 flow=vec2(P.x*1.82,P.z*3.36);
   float w=fieldNoise(flow+vec2(.24,-.48)*time);
   float r=fieldNoise(flow*2.9+vec2(-.36,-1.57)*time+w);
   float shimmer=sin(P.z*14.+w*8.+time*2.+r*1.1);
-  float f=pow(1.-abs(normalize(v).y),3.);
-  vec3 mirror=mix(horizon,vec3(.49,.632,.675),.32);
-  float openSea=smoothstep(2.4,22.,depth);
-  base=mix(vec3(.13,.76,.692),vec3(.03,.424,.53),smoothstep(.12,5.4,depth+.14*w));
-  base=mix(base,mirror,.071+.536*f);
-  base+=vec3(.041,.077,.061)*smoothstep(.53,.86,w*.55+r*.31+shimmer*.14);
-  vec3 normalW=normalize(vec3((w-.5)*.218,1.,shimmer*.078+(r-.4)*.095));
-  shine=pow(max(0.,dot(reflect(-normalize(v),normalW),sun)),162.)*.938;
-  shine+=pow(max(0.,dot(reflect(-normalize(v),normalW),sun)),12.)*.147;
+  float f=.036+.91*pow(1.-clamp(abs(dot(view,wn)),0.,1.),4.);
+  vec3 ray=reflect(-view,wn);
+  vec2 slope=vec2(dot(wn.xz,right.xz),dot(wn.xz,look.xz));
+  vec2 ripple=slope*vec2(.061,.135)*(.94-.67*smoothstep(11.,85.,ds));
+  vec3 mirror=surfaceView(ray,ripple+vec2(.0,.011*P.y));
+  base=mix(vec3(.104,.75,.63),vec3(.014,.398,.483),smoothstep(.21,6.4,depth+.18*w));
+  base=mix(base,vec3(.016,.153,.314),deep);
+  base=mix(base,mirror,clamp(f+.13+.083*deep,.0,.97));
+  float alignment=max(0.,dot(ray,sun));
+  shine=1.57*pow(alignment,566.)+.46*pow(alignment,86.)+.117*pow(alignment,9.);
   float wave=depth+(w-.5)*.146+.041*shimmer+.041*sin(1.82*time+P.x*2.);
   float edge=1.-smoothstep(.028,.111,wave);
   float lace=(1.-smoothstep(.009,.032,abs(wave-.145)))*smoothstep(.23,.68,r);
   float crest=sin(depth*9.7+time*2.57+1.6*w+P.x*.094);
   float strand=smoothstep(.67,.98,crest+.34*r)*(1.-smoothstep(.16,1.52,depth));
-  float foam=max(max(edge*(.62+.37*r),lace),max(strand,.73*openSea*smoothstep(.364,.619,P.y)*smoothstep(.35,.72,r)));
-  alpha=mix(.36+.36*f,.97,smoothstep(0.,5.,depth))+foam*.53;
-  base=mix(base,vec3(.882,.939,.851),foam);
-  n=normalW;
+  float foam=max(max(edge*(.62+.37*r),lace),max(strand,.73*deep*smoothstep(.364,.619,P.y)*smoothstep(.35,.72,r)));
+  alpha=clamp(mix(.29+.66*f,.96,smoothstep(.05,8.,depth))+foam*.53+shine*.45,0.,1.);
+  base=mix(base,vec3(.882,.965,.917),foam);
+  n=wn;
+  if(diveInfo.x>0.){
+   // Janela de Snell. No ângulo rasante a superfície reflete a água escura.
+   vec3 upRay=-view;
+   float cosine=clamp(dot(upRay,wn),0.,1.);
+   float windowMask=smoothstep(.63,.702,cosine);
+   vec3 airRay=refract(upRay,-wn,1.333);
+   float sunDot=max(0.,dot(upRay,normalize(mix(sun,vec3(0.,1.,0.),.27)+.38*vec3(wn.x,0.,wn.z))));
+   vec3 inside=mix(vec3(.012,.147,.212),vec3(.043,.48,.54),.22+.64*w);
+   vec3 outside=surfaceView(airRay,ripple*1.4);
+   submerged=mix(inside*(.2+.8*day),outside*vec3(.71,1.,1.03),windowMask);
+   submerged+=vec3(.56,.86,.97)*(.51*pow(sunDot,22.)+1.25*pow(sunDot,288.))*(1.-.87*rain)*(.21+.79*day);
+   submerged+=vec3(.28,.71,.76)*smoothstep(.94,1.,shimmer)*.22*(.2+.8*day);
+   alpha=1.;
+  }
  }
  if(material!=2.){
   float cover=fieldNoise(P.xz*.038+time*vec2(.015,.008));
@@ -224,24 +289,27 @@ void main(){
  rgb=rgb*(1.048-.147*rain)+vec3(.008,.014,.021);
  rgb=mix(rgb,airColor,fog);
  if(shafts>.5&&lit>.5&&ds>.62&&material!=2.)rgb+=scattering(-v/ds,ds)*(1.-.68*fog);
+ float bedDepth=max(0.,-P.y);
+ float sunlit=(.067+.933*day)*(1.-.93*min(1.,diveInfo.z))*(1.-rain*.72);
+ vec3 refracted=normalize(vec3(sun.x*.714,.56+.56*sun.y,sun.z*.714));
+ if(!water&&material!=2.&&bedDepth>.04&&bedDepth<33.&&ds<51.&&pass==0.){
+  vec2 uv=P.xz+refracted.xz*bedDepth/refracted.y;
+  vec2 arcs=caustics(uv,bedDepth);
+  float fade=smoothstep(.06,1.1,bedDepth)*(1.-smoothstep(2.,32.,bedDepth))*(1.-smoothstep(24.,51.,ds));
+  float incident=max(.0,dot(n,refracted))*(.24+.76*sh);
+  vec3 causticLight=(base+.25)*vec3(.83,1.08,1.03)*sunlit*incident*fade;
+  rgb+=causticLight*(arcs.x*.52+arcs.y*.39);
+ }
  if(diveInfo.x>.0){
   float dim=smoothstep(3.,46.,diveInfo.x),cave=min(1.,diveInfo.z);
-  float sunlit=(.12+.88*day)*(1.-.89*cave);
-  float above=max(dot(-v/ds,sun),0.);
+  float above=max(dot(-v/ds,refracted),0.);
   vec3 mistColor=mix(vec3(.027,.493,.567),vec3(.008,.041,.112),dim);
   mistColor*=.32+.68*sunlit;
-  vec2 uv=P.xz+P.y*vec2(.31,.19);
-  float warp=fieldNoise(uv*.91+time*.34);
-  vec2 tex=uv*2.61+1.53*warp+vec2(.69,-.51)*time;
-  float line=abs(sin(tex.x+sin(tex.y*.6))+cos(tex.y+sin(tex.x+.36*time)));
-  float caustic=pow(1.-min(line,1.),8.)*.62;
-  vec3 sunbeam=vec3(.26,.81,.921)*sunlit*(1.-dim);
-  if(water){
-   rgb=mix(vec3(.044,.267,.36),vec3(.54,.98,.99),.36*warp+.58*above)*(.25+.75*day);
-   rgb+=vec3(.7,.97,.99)*pow(above,42.);alpha=1.;
-  }else if(material!=2.){
-   rgb=rgb*mix(vec3(.83,1.,1.06),vec3(.13,.28,.46),dim)*(.22+.78*sunlit);
-   rgb+=caustic*sunbeam*(base+.3)*max(n.y,0.);
+  float warp=fieldNoise(P.xz*.91+time*.34);
+  vec3 sunbeam=vec3(.42,.87,1.)*sunlit*(1.-smoothstep(6.,41.,diveInfo.x));
+  if(water)rgb=submerged;
+  else if(material!=2.){
+   rgb*=mix(vec3(.86,1.,1.06),vec3(.13,.28,.46),dim)*(.25+.75*sunlit);
   }
   float cone=smoothstep(diveInfo.y>1.5?.64:.819,.992,dot(-v/ds,look));
   float lamp=diveInfo.y>0.?cone*smoothstep(.4,2.3,ds)*(diveInfo.y>1.5?2.6:1.84)/(1.+ds*ds*(diveInfo.y>1.5?.009:.024)):0.;
@@ -254,9 +322,19 @@ void main(){
   float falloff=ds*(mix(.030,.011,smoothstep(60.,190.,dist))+.021*dim+.014*cave);
   vec3 transmission=exp(-falloff*vec3(1.57,1.08,.99));
   rgb=mix(mistColor,rgb,transmission*(1.-smoothstep(.72,1.,ds/dist)));
-  vec2 ray=(P.xz+P.y*vec2(.36,-.22))*.067;
-  float shaftsW=fieldNoise(ray+time*.029)*fieldNoise(ray*4.1-vec2(.08,.0)*time);
-  rgb+=sunbeam*shaftsW*.47*smoothstep(.0,13.,ds)*(.44+.56*above);
+  // Amostras ao longo do raio, projetadas na superfície na direção do sol.
+  if(diveInfo.x<41.&&shafts>.5){
+   float rays=0.;
+   for(int i=0;i<5;i++){
+    vec3 probe=eye-v/ds*min(ds,22.)*(float(i)+.5)*.2;
+    vec2 uv=probe.xz-probe.y*refracted.xz/refracted.y;
+    float broad=fieldNoise(uv*.227+vec2(time*.038,-.031*time));
+    float thin=fieldNoise(uv*.89-time*.071);
+    rays+=smoothstep(.496,.821,.74*broad+.26*thin)*(.35+.65*thin);
+   }
+   rgb+=sunbeam*(.036+.116*above*above)*rays*smoothstep(0.,12.,ds);
+  }
+  rgb+=sunbeam*.142*pow(above,6.)*smoothstep(0.,8.,ds);
   rgb+=vec3(.047,.122,.154)*lamp*(1.-transmission.b);
  }else if(diveInfo.y>.0&&material!=2.){
   rgb+=base*smoothstep(.824,.998,dot(-v/ds,look))/(1.+ds*ds*.029);
@@ -348,6 +426,7 @@ function create(canvas){
   for(let k in prog.u){
    let l=prog.u[k],v=env[k];
    if(k==='shade')gl.uniform1i(l,0);
+   else if(k==='mirrorMap')gl.uniform1i(l,1);
    else if(k==='fires')gl.uniform4fv(l,v);
    else if(typeof v==='number')gl.uniform1f(l,v);
    else if(v.length===2)gl.uniform2fv(l,v);
@@ -362,6 +441,26 @@ function create(canvas){
  gl.bindFramebuffer(FB,F);gl.framebufferTexture2D(FB,gl.COLOR_ATTACHMENT0,T,tex,0);
  gl.framebufferRenderbuffer(FB,gl.DEPTH_ATTACHMENT,gl.RENDERBUFFER,depth);
  const okay=gl.checkFramebufferStatus(FB)===gl.FRAMEBUFFER_COMPLETE;gl.bindFramebuffer(FB,null);
+ // Vista auxiliar sem água. Reutiliza a mesma textura nos dois lados da superfície.
+ const seaF=gl.createFramebuffer(),seaTex=gl.createTexture(),seaDepth=gl.createRenderbuffer();
+ const neutral=gl.createTexture();
+ gl.activeTexture(gl.TEXTURE1);gl.bindTexture(T,neutral);
+ gl.texImage2D(T,0,gl.RGBA,1,1,0,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array([0,0,0,255]));
+ gl.texParameteri(T,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.activeTexture(gl.TEXTURE0);
+ let side=0,complete=false;
+ function sizeMirror(width){
+  if(side===width)return;
+  side=width;gl.bindTexture(T,seaTex);
+  gl.texImage2D(T,0,gl.RGBA,width,width,0,gl.RGBA,gl.UNSIGNED_BYTE,null);
+  for(const m of [gl.TEXTURE_MIN_FILTER,gl.TEXTURE_MAG_FILTER])gl.texParameteri(T,m,gl.LINEAR);
+  for(const m of [gl.TEXTURE_WRAP_S,gl.TEXTURE_WRAP_T])gl.texParameteri(T,m,gl.CLAMP_TO_EDGE);
+  gl.bindRenderbuffer(gl.RENDERBUFFER,seaDepth);
+  gl.renderbufferStorage(gl.RENDERBUFFER,gl.DEPTH_COMPONENT16,width,width);
+  gl.bindFramebuffer(FB,seaF);gl.framebufferTexture2D(FB,gl.COLOR_ATTACHMENT0,T,seaTex,0);
+  gl.framebufferRenderbuffer(FB,gl.DEPTH_ATTACHMENT,gl.RENDERBUFFER,seaDepth);
+  complete=gl.checkFramebufferStatus(FB)===gl.FRAMEBUFFER_COMPLETE;
+  gl.bindFramebuffer(FB,null);
+ }
  function upload(a,reuse){
   let b=reuse||{v:gl.createBuffer()};
   b.n=a.length/10;gl.bindBuffer(AB,b.v);gl.bufferData(AB,a instanceof Float32Array?a:new Float32Array(a),reuse?gl.DYNAMIC_DRAW:gl.STATIC_DRAW);return b;
@@ -381,8 +480,16 @@ function create(canvas){
   draw(upload(a,auras));
   gl.depthMask(true);gl.disable(gl.BLEND);
  }
+ function backdrop(env){
+  gl.disable(gl.DEPTH_TEST);bind(sky,env);gl.bindBuffer(AB,bg.v);
+  for(let i=1;i<4;i++)gl.disableVertexAttribArray(i);
+  gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,2,gl.FLOAT,false,0,0);gl.drawArrays(gl.TRIANGLES,0,3);
+  gl.enable(gl.DEPTH_TEST);bind(land,env);
+ }
  function render(env,buffers,avatars,tool,effects=[],handEffects=[]){
   upload(avatars,moving);
+  env.viewSize=[0,0];
+  gl.activeTexture(gl.TEXTURE1);gl.bindTexture(T,neutral);gl.activeTexture(gl.TEXTURE0);
   env.pass=0;env.lit=env.lit&&okay?1:0;
   gl.enable(gl.DEPTH_TEST);
   if(env.lit){
@@ -391,11 +498,22 @@ function create(canvas){
    for(let b of buffers)if(b.near)draw(b);
    draw(moving);gl.bindFramebuffer(FB,null);gl.bindTexture(T,tex);env.pass=0;
   }
+  const below=env.diveInfo[0]>0;
+  if(env.mirror&&(!below||env.look[1]>-.56&&env.diveInfo[0]<40)&&buffers.some(b=>b.show&&b.water&&b.reflect)){
+   gl.activeTexture(gl.TEXTURE1);sizeMirror(env.mirror);gl.bindTexture(T,neutral);gl.activeTexture(gl.TEXTURE0);
+   if(complete){
+    gl.bindFramebuffer(FB,seaF);gl.viewport(0,0,side,side);gl.clear(gl.DEPTH_BUFFER_BIT);
+    const flip=([x,y,z])=>[x,below?y:-y,z];
+    const other={...env,eye:flip(env.eye),look:flip(env.look),up:flip(env.up),pass:2,diveInfo:[0,0,0],lit:0,shafts:0};
+    backdrop(other);
+    for(const b of buffers)if(b.show&&b.reflect&&b.above)draw(b);
+    draw(moving);
+    gl.bindFramebuffer(FB,null);gl.activeTexture(gl.TEXTURE1);gl.bindTexture(T,seaTex);gl.activeTexture(gl.TEXTURE0);
+    env.viewSize=[canvas.width,canvas.height];
+   }
+  }
   gl.viewport(0,0,canvas.width,canvas.height);gl.clear(gl.DEPTH_BUFFER_BIT);
-  gl.disable(gl.DEPTH_TEST);bind(sky,env);gl.bindBuffer(AB,bg.v);
-  for(let i=1;i<4;i++)gl.disableVertexAttribArray(i);
-  gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,2,gl.FLOAT,false,0,0);gl.drawArrays(gl.TRIANGLES,0,3);
-  gl.enable(gl.DEPTH_TEST);bind(land,env);
+  backdrop(env);
   for(let b of buffers)if(b.show)draw(b);
   draw(moving);
   gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);

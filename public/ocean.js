@@ -20,7 +20,7 @@ const Ocean=(()=>{
   return g;
  }
  const climates=['Costa dos Ventos','Coroa de Gelo','Terra dos Gigantes','Ilhas do Sol'];
- const labels=['Jardins de coral','Bosque de laminárias','Águas abertas','Fossa noturna','Gruta das lanternas','Pradarias de capim-marinho','Caldeira de basalto','Grutas do recife','Talude das correntes'];
+ const labels=['Jardins de coral','Bosque de laminárias','Águas abertas','Fossa noturna','Gruta das lanternas','Pradarias de capim-marinho','Caldeira de basalto','Grutas do recife','Talude das correntes','Toca do recife','Poço da penumbra'];
  const species=[
   ['Palhaço-dourado',0,.37],['Anjo de seda',0,.47],['Cirurgião-celeste',0,.43],['Polvo de tinta',0,.73],
   ['Cavalo-folha',1,.52],['Agulha-limão',1,.55],['Lula de vidro',1,.85],
@@ -31,8 +31,8 @@ const Ocean=(()=>{
   ['Serpe de magma',6,3.31],['Raia-de-brasa',6,1.67],['Peixe-bandeira',8,.86]
  ];
  const items={
-  trident:['Lança de maré','Ataque em arco de 3 m, 37 de dano. R alterna armas.',{wood:2,stone:2,fiber:2}],
-  speargun:['Arpão de mola','Haste retrátil com cabo. Alcance de 19 m, 69 de dano.',{steel:1,bronze:1,fiber:4,wood:2}],
+  trident:['Lança de maré','Clique para golpear. Segure 0,72 s e solte para estocar a 4,55 m e causar até 67 de dano.',{wood:2,stone:2,fiber:2}],
+  speargun:['Arpão de mola','Clique para disparar. Segure 1,12 s e solte para atingir até 30 m e causar 115 de dano.',{steel:1,bronze:1,fiber:4,wood:2}],
   shellGuard:['Concha de choque','Botão direito • Onda defensiva de 6 m. Protege por quase 2 s e recarrega em 4 s.',{coral:2,pearl:1,kelp:2}],
   fins:['Nadadeira de junco','Pés • Nade 48% mais rápido. Equipe em I.',{fiber:4,wood:1}],
   jets:['Nadadeira de raia','Pés • Dobra a velocidade na água.',{fins:1,kelp:3,bronze:1}],
@@ -53,6 +53,8 @@ const Ocean=(()=>{
  const slotNames={head:'Cabeça',body:'Peito',legs:'Pernas',feet:'Pés',tank:'Respiração'};
  const wear=[...Object.keys(slots),'pod','trident','speargun','shellGuard'],diving=Object.keys(items).slice(0,11),armor=['helm','mail','greaves','boots'];
  const charge=240;
+ const drawTime={trident:.72,speargun:1.12},recovery={trident:.57,speargun:1.22,sonar:1.03};
+ function cancel(p){p.priming='';p.seaDraw=0}
  const worn=(p,id)=>p.outfit?.[slots[id]]===id&&p.bag?.[id]>0;
  const capacity=p=>worn(p,'rebreather')?190:worn(p,'scuba')?115:worn(p,'lung')?60:26;
  const defense=p=>armor.reduce((a,k,i)=>a+(worn(p,k)?[12,23,10,6][i]:0),0);
@@ -131,7 +133,7 @@ const Ocean=(()=>{
    }
    return best;
   }
-  function floorAt(x,z,base){
+  function bedAt(x,z,base){
    const d=shore(x,z);
    if(d>30)return base;
    const n=noise(x/15,z/15,seed+774),w=noise(x/51,z/51,seed+657);
@@ -168,6 +170,58 @@ const Ocean=(()=>{
    if(v<47)y=mix(y,arch.y+(arch.hot?1.85*terraces:0)*ease((v-15)/12),ease((47-v)/32));
    return y;
   }
+  // Uma boca vertical com uma aba de rocha contínua. A malha e a colisão
+  // usam os mesmos raios, inclusive na divisa entre duas regiões.
+  const pockets=new Map(),stride=44;
+  function pocket(i,j){
+   const key=i+','+j;
+   if(pockets.has(key))return pockets.get(key);
+   let q=null;
+   for(let n=0;n<3&&!q;n++){
+    const x=i*stride+2*round(8*(hash(i+n,j,seed+159)-.5));
+    const z=j*stride+2*round(8*(hash(i,j+n,seed+168)-.5));
+    const c=nearby(x,z);
+    const ax=x-round(x/size)*size,az=z-round(z/size)*size;
+    if(shore(x,z)>-14||hypot(x-c.x,z-c.z)<47||hypot(ax-153,az-122)<106)continue;
+    const {grotto,garden,forest,meadow}=sites(x,z);
+    if(hypot(x-grotto.x,z-grotto.z)<31||[garden,forest,meadow].some(p=>hypot(x-p.x,z-p.z)<40))continue;
+    const y=bedAt(x,z,1),deep=y< -24;
+    if(y> -3.35||deep&&hash(i,j,seed+795)<.34)continue;
+    let clear=true;
+    for(let k=0;k<8;k++){
+     const u=k*PI/4,h=bedAt(x+10*cos(u),z+10*sin(u),1);
+     if(h> -1.5||abs(h-y)>(deep?8:4.5)){clear=false;break}
+    }
+    if(!clear)continue;
+    const inner=2.29+.47*hash(i,j,seed+718),outer=8.48+.76*hash(i,j,seed+719);
+    q={x,z,y,deep,inner,outer,drop:deep?7.6:5.9,pocket:true,id:'ring'+key,
+     kind:deep?'rift':'shelter',title:deep?'Poço da Penumbra':'Toca do Recife'};
+   }
+   if(pockets.size>480)pockets.delete(pockets.keys().next().value);
+   pockets.set(key,q);return q;
+  }
+  function hideout(x,z){
+   const i=round(x/stride),j=round(z/stride);
+   if(abs(x-i*stride)>21||abs(z-j*stride)>21)return null;
+   const q=pocket(i,j);
+   return q&&hypot(q.x-x,q.z-z)<q.outer+4?q:null;
+  }
+  function refuges(x,z,r){
+   const out=[],n=Math.ceil((r+9)/stride);
+   for(let i=round(x/stride)-n;i<=round(x/stride)+n;i++)for(let j=round(z/stride)-n;j<=round(z/stride)+n;j++){
+    const q=pocket(i,j);if(q&&hypot(x-q.x,z-q.z)<=r)out.push(q);
+   }
+   return out;
+  }
+  function floorAt(x,z,base){
+   const ground=bedAt(x,z,base);
+   if(ground>=0)return ground;
+   const q=hideout(x,z);if(!q)return ground;
+   const d=hypot(q.x-x,q.z-z);
+   const bowl=q.y-q.drop+.31*sin(d*1.7)+.23*cos(x*1.34+z);
+   const slope=mix(bowl,q.y-.04,ease((d-q.outer+3.32)/3.42));
+   return mix(slope,ground,ease((d-q.outer)/3.7));
+  }
   // O leito e a coluna de água podem ter moradores diferentes.
   function habitat(x,z,h){
    const q=feature(x,z);
@@ -183,6 +237,7 @@ const Ocean=(()=>{
    return n<.38?5:0;
   }
   function chamber(x,z){
+   const q=hideout(x,z);if(q)return q;
    const c=nearby(x,z);
    if(abs(x-c.x)<16&&abs(z-c.z)<16)return c;
    return sites(x,z).grotto;
@@ -190,7 +245,7 @@ const Ocean=(()=>{
   function zone(x,y,z,h){
    if(cave(x,y,z)){
     const q=chamber(x,z);
-    return q.hot?6:q.kind==='grotto'?7:4;
+    return q.pocket?(q.deep?10:9):q.hot?6:q.kind==='grotto'?7:4;
    }
    if(h< -24&&y>max(-21,h+14))return 2;
    return habitat(x,z,h);
@@ -237,7 +292,8 @@ const Ocean=(()=>{
    const near=nearby(x,z),sector=round((x-384)/size),level=round((z-170)/408);
    const other=[vault(sector,level+1),vault(sector,level-1)].sort(order)[0];
    const q=sites(x,z);
-   return [near,other,...q.all,migration(x,z),small.sort(order)[0],...chosen].filter(Boolean);
+   const rests=refuges(x,z,535).sort(order);
+   return [near,other,...q.all,migration(x,z),rests.find(a=>!a.deep),rests.find(a=>a.deep),small.sort(order)[0],...chosen].filter(Boolean);
   }
   function coast(x,z){
    const island=shore(x,z)<0?local(x,z):null;
@@ -245,15 +301,21 @@ const Ocean=(()=>{
   }
   function roof(x,z,r=0){
    const c=chamber(x,z),a=abs(c.x-x),b=abs(c.z-z);
+   if(c.pocket){
+    const d=hypot(a,b);
+    if(d+r<c.inner||d-r>c.outer)return null;
+    return {top:c.y+.36,bottom:c.y-1.35,c};
+   }
    if(a>7.4+r||b>10+r||shore(c.x,c.z)>0)return null;
    const h=6.7+.56*cos((z-c.z)*.87);
    return {top:c.y+10.6-.073*a*a,bottom:c.y+(a+r>5.7?-.8:h-.102*(a+r)**2),c};
   }
   function blocked(x,y,z,r=0){const b=roof(x,z,r);return !!b&&y+r>b.bottom&&y-r<b.top}
   function cave(x,y,z){const b=roof(x,z);return !!b&&y<=b.bottom+.1}
-  return {shore,continent,climate,coast,floorAt,nearby,route,local,roof,blocked,cave,sites,feature,habitat,zone,chamber,passage};
+  return {shore,continent,climate,coast,floorAt,refuges,hideout,nearby,route,local,roof,blocked,cave,sites,feature,habitat,zone,chamber,passage};
  }
  function ready(p){
+  cancel(p);p.seaPower=0;p.seaCD=0;p.guardPose=0;
   const o=p.outfit||{};p.outfit={};
   for(const k of Object.keys(slots))if(o[slots[k]]===k&&p.bag[k])p.outfit[slots[k]]=k;
   p.air=Number.isFinite(p.air)?max(0,min(capacity(p),p.air)):capacity(p);
@@ -353,12 +415,12 @@ const Ocean=(()=>{
      const hp=age<35?hit.hp:kind===19?310:kind===20?98:kind===9?520:kind===16?150:kind===12?188:kind===10?115:kind===13?83:round(17+scale*11);
      const flee=age<(hit?.stun||0),attack=hostile.includes(kind)&&!flee;
      let xx=X,zz=Z,yy=Y,yaw=whale?Math.atan2(13*cos(2*v),36*sin(v)):Math.atan2(cos(v),.78*sin(v));
-     if(d<(kind===20?5:10)&&(flee||attack&&d>1.05)){
+     if(d<(kind===20?5:10)&&(flee||attack&&d>1.05)&&inside===w.ocean.cave(p.x,depth,p.z)){
       const lunge=flee?-2.5*sin(PI*age/hit.stun):min(d-.72,kind===19?6.3:3.6)*ease(((kind===20?5:10)-d)/4)*(.55+.45*sin(2.9*t+phase));
       const f=lunge/max(.1,d),x2=X+(p.x-X)*f,y2=Y+(depth-Y)*f,z2=Z+(p.z-Z)*f;
       if(y2>=w.height(x2,z2)+.49&&y2<=-.42&&!w.ocean.blocked(x2,y2,z2,.35)&&inside===w.ocean.cave(x2,y2,z2)){xx=x2;yy=y2;zz=z2;yaw=Math.atan2(p.x-X,Z-p.z)+(flee?PI:0)}
      }
-     list.fish.push({id,x:xx,y:yy,z:zz,kind,yaw,limit,phase:phase+a*1.3,scale,d:hypot(xx-p.x,zz-p.z,yy-depth),hp,flee,flash:age<.16});
+     list.fish.push({id,x:xx,y:yy,z:zz,kind,yaw,limit,phase:phase+a*1.3,scale,d:hypot(xx-p.x,zz-p.z,yy-depth),hp,flee,flash:age<.106,shock:sin(PI*min(1,max(0,age/.36)))});
     }
    }
    for(let i=X-4;i<=X+4;i++)for(let j=Z-4;j<=Z+4;j++){
@@ -378,6 +440,10 @@ const Ocean=(()=>{
      const offset=q.hot||shallow?1.94*(i-1):0;
      shoal({kind:kinds[i],x:q.x+offset,z:q.z+4*(i-1),y:q.y+2.6+.98*sin(i*3)+offset*.36,phase:4*i,inside:true});
     }
+   }
+   for(const q of w.ocean.refuges(p.x,p.z,36)){
+    const x=q.x+4.32,z=q.z;
+    add({x,z,y:w.height(x,z)+.53,id:q.id,kind:q.deep?'abyss':'pearl'});
    }
    const m=shelf.meadow;
    if(W.distance(m,p)<reach+9)shoal({x:m.x,y:-3.5,z:m.z,kind:16,phase:hash(m.x,m.z,551)*6.28});
@@ -455,6 +521,7 @@ const Ocean=(()=>{
     p.bag.cell--;p.battery=charge;return say(p,'Bateria nova • 4 min de autonomia','power');
    }
    if(op==='pod'){
+    cancel(p);
     if(!p.bag.pod)return say(p,'Fabrique o Náutilo em C • Mergulho.');
     if(p.pilot){
      p.moored={x:p.x,y:eye(p),z:p.z,yaw:p.yaw};p.pilot=false;
@@ -529,7 +596,7 @@ const Ocean=(()=>{
    p.jumpHeld=!!i.jump;p.gliding=false;p.walk+=dt*(d?6:1);p.moving=d>.05;p.energy=min(100,p.energy+dt*5);
    return true;
   }
-  const shots=[],effects=[],speed={trident:.57,speargun:1.22,sonar:1.03};
+  const shots=[],effects=[],speed=recovery;
   const tide=(p,k,d)=>effects.push({x:p.x,y:eye(p),z:p.z,k,r:d,t:.57});
   const available=p=>['trident','speargun'].filter(k=>p.bag[k]);
   function weapon(p){return p.pilot?'sonar':p.bag[p.marineTool]&&available(p).includes(p.marineTool)?p.marineTool:available(p)[0]}
@@ -543,7 +610,9 @@ const Ocean=(()=>{
    if(f.m){if(f.m.hp>0){f.m.stun=.65;magic.hit(p,f.m,damage)}return}
    if((s.taken[f.id]||0)>s.day)return;
    const hit=life.injure(f,damage);
-   effects.push({x:f.x,y:f.y,z:f.z,k:'hit',t:.57,r:1.34});
+   const dead=hit<=0,lifeTime=dead?1.61:.69;
+   effects.push({x:f.x,y:f.y,z:f.z,k:'wound',r:min(1.38,.51+.32*f.scale),t:lifeTime,life:lifeTime,
+    dead,body:dead?{x:f.x,y:f.y,z:f.z,kind:f.kind,yaw:f.yaw,scale:f.scale,phase:f.phase}:null,clock:s.time});
    if(hit>0){say(p,species[f.kind][0]+' • '+hit+' PV','wetHit');return}
    s.taken[f.id]=s.day+2;
    if(!p.raid){
@@ -555,20 +624,29 @@ const Ocean=(()=>{
   function combat(p,op){
    if(!p.swim)return;
    const k=weapon(p);
+   if(op==='cancelDraw')return cancel(p);
+   if(op==='draw'){
+    if(p.pilot||p.seaCD>0||p.priming)return;
+    if(!k)return say(p,'Fabrique uma lança em C • Mergulho.');
+    p.priming=k;p.seaDraw=0;return;
+   }
+   if(op==='release'&&(!p.priming||p.priming!==k))return cancel(p);
    if(op==='change'){
+    cancel(p);
     if(p.pilot)return;
     const list=available(p);
     p.marineTool=list[(list.indexOf(k)+1)%list.length]||'';
     return say(p,p.marineTool?W.names[p.marineTool]:'Fabrique uma lança em C • Mergulho.');
    }
    if(op==='ward'){
+    cancel(p);
     if(p.wardCD>0)return;
     if(p.pilot&&p.battery<6)return say(p,'Carga insuficiente. Troque a bateria com K.');
     if(!p.pilot&&p.energy<30)return say(p,'Recupere 30 de fôlego.');
     const radius=p.pilot?8:p.bag.shellGuard?6:3.25;
     if(p.pilot)p.battery-=6;else p.energy-=30;
     p.ward=p.pilot?2:p.bag.shellGuard?1.92:.78;p.wardCD=p.bag.shellGuard?4:6;
-    tide(p,'ward',radius);
+    p.guardPose=.62;tide(p,'ward',radius);
     for(const v of foes(p))if(dist(p,v)<radius&&clear(p,v)){
      if(v.rival){if(!v.rival.ward&&!powered(v.rival))v.rival.slow=max(v.rival.slow||0,1.3)}
      else if(v.m){v.m.stun=p.ward+.55;v.m.wind=0}
@@ -579,18 +657,21 @@ const Ocean=(()=>{
    if(p.seaCD>0)return;
    if(!k)return say(p,'C • Mergulho para fabricar uma lança. Botão direito para repelir.');
    if(p.pilot&&p.battery<3)return say(p,'Sonar sem carga. Troque a bateria com K.');
+   const power=p.priming===k?min(1,max(0,p.seaDraw||0)):0;
+   cancel(p);p.seaPower=power;p.seaStroke=k;
    p.seaCD=speed[k];
+   p.salvo=(p.salvo||0)+1;
    const dx=sin(p.yaw)*cos(p.pitch),dy=sin(p.pitch),dz=-cos(p.yaw)*cos(p.pitch);
    if(k==='speargun'){
-    shots.push({x:p.x,y:eye(p),z:p.z,dx,dy,dz,guest:p!==s.p,life:19});
+    shots.push({x:p.x,y:eye(p),z:p.z,dx,dy,dz,guest:p!==s.p,life:19+power*11,power});
     say(p,'','harpoon');return;
    }
    if(p.pilot){p.battery-=3;tide(p,'sonar',10)}
    say(p,'',p.pilot?'sonar':'lance');
    for(const f of foes(p)){
     const x=f.x-p.x,y=f.y-eye(p),z=f.z-p.z,d=dist(p,f);
-    if(d>(p.pilot?10:3.1)+.24*f.scale||x*dx+y*dy+z*dz<d*(p.pilot?.25:.55)-.26||!clear(p,f))continue;
-    strike(p,f,p.pilot?51:37);
+    if(d>(p.pilot?10:3.1+1.45*power)+.24*f.scale||x*dx+y*dy+z*dz<d*(p.pilot?.25:.55+.29*power)-.26||!clear(p,f))continue;
+    strike(p,f,p.pilot?51:37+round(30*power));
    }
   }
   function advance(dt,guest){
@@ -599,17 +680,22 @@ const Ocean=(()=>{
     const q=shots[n],p=q.guest?guest:s.p;
     if(!p||!p.swim){shots.splice(n,1);continue}
     const targets=foes(p);
-    for(let rest=dt*24;rest>0&&q.life>0;rest-=.13){
+    for(let rest=dt*(24+12*q.power);rest>0&&q.life>0;rest-=.13){
      const d=min(.13,rest);q.x+=d*q.dx;q.y+=d*q.dy;q.z+=d*q.dz;q.life-=d;
      if(q.y>.82||!space(q.x,q.y,q.z,.04)){q.life=0;break}
      const f=targets.find(v=>hypot(q.x-v.x,q.y-v.y,q.z-v.z)<.41+v.scale*.32);
-     if(f){strike(p,f,69);q.life=0;break}
+     if(f){strike(p,f,69+round(46*q.power));q.life=0;break}
     }
     if(q.life<=0)shots.splice(n,1);
    }
   }
+  function poseTick(p,dt){
+   if(!p.swim||p.pilot||p.gripped||p.pinned||p.priming&&p.priming!==weapon(p))cancel(p);
+   if(p.priming)p.seaDraw=min(1,p.seaDraw+dt/drawTime[p.priming]);
+   for(const k of ['wardCD','ward','seaCD','guardPose'])p[k]=max(0,(p[k]||0)-dt);
+  }
   function tick(p,dt){
-   for(const k of ['wardCD','ward','seaCD'])p[k]=max(0,(p[k]||0)-dt);
+   poseTick(p,dt);
    if(p.pilot&&p.battery>0){
     const before=p.battery;p.battery=max(0,p.battery-dt);
     if(before>=30&&p.battery<30)say(p,'Carga baixa • K troca a bateria.','ping');
@@ -627,8 +713,8 @@ const Ocean=(()=>{
     hurt(p,v.kind===19?26:v.kind===12?17:11);p.immune=max(p.immune,1.88);break;
    }
   }
-  return {...life,focus,control,move,tick,close,combat,advance,shots,effects,weapon};
+  return {...life,focus,control,move,tick,poseTick,close,combat,advance,shots,effects,weapon};
  }
- return {ranges,graphics,size,items,slots,slotNames,wear,diving,armor,climates,labels,species,map,capacity,charge,lit,powered,worn,defense,ready,equip,create};
+ return {ranges,graphics,drawTime,recovery,size,items,slots,slotNames,wear,diving,armor,climates,labels,species,map,capacity,charge,lit,powered,worn,defense,ready,equip,create};
 })();
 if(typeof module!=='undefined')module.exports=Ocean;

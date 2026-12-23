@@ -91,6 +91,7 @@ const Motion=(()=>{
   }
   const track=tool==='sword'&&state.reverse?'reverse':['roast','tonic','fruit','jam','stew'].includes(tool)?'food':tool;
   if(!Object.hasOwn(tracks,track))return false;
+  state.serial=(state.serial||0)+1;
   state.cycle={tool,track,contact,fx,phase:0,done:false,whiff:false};
   return true;
  }
@@ -123,6 +124,66 @@ const Motion=(()=>{
    s.particles.push({x:n.x,y:n.y+(n.k==='ground'?.052:min(.87,(n.h||1.6)*.68)),z:n.z,vx:sin(a)*speed,vz:cos(a)*speed,vy:1.3+Math.random()*2.51,life:.28+Math.random()*.33,start:s.clock,col:colors[i%colors.length],wood,soil:n.k==='ground'});
   }
  }
+ // O cliente manda apenas a fase da pose. Acertos e consumo continuam no anfitrião.
+ function socket(origin,[yaw,pitch,roll],[x,y,z],scale){
+  const u=x*cos(roll)-y*sin(roll),v=x*sin(roll)+y*cos(roll);
+  const w=v*sin(pitch)+z*cos(pitch);
+  return [origin[0]+scale*(u*cos(yaw)-w*sin(yaw)),origin[1]+scale*(v*cos(pitch)-z*sin(pitch)),origin[2]+scale*(u*sin(yaw)+w*cos(yaw))];
+ }
+ function snapshot(m,p,input){
+  const a=m?.cycle;
+  return {id:m?.serial||0,k:a?.tool||'',u:a?.phase||0,back:a?.track==='reverse',run:!!input?.run};
+ }
+ function receive(m,p,state,dt){
+  const valid=state&&Number.isInteger(state.id)&&Number.isFinite(state.u)&&state.u>=0&&state.u<=1;
+  if(valid&&typeof state.k==='string'&&state.k&&(Object.hasOwn(tracks,state.k)||['fruit','roast','stew','tonic','jam'].includes(state.k))){
+   if(state.id!==m.remoteId){
+    m.cycle=null;m.remoteId=state.id;
+    begin(m,state.k);
+    if(m.cycle&&state.k==='sword')m.cycle.track=state.back?'reverse':'sword';
+   }
+   if(m.cycle)m.cycle.phase=max(m.cycle.phase,state.u);
+  }
+  update(m,p,{run:valid&&state.run},dt);
+ }
+ // Mesma curva de disparo para as mãos, o item e a câmera do companheiro.
+ function marine(p,k,t){
+  const spear=k==='trident',draw=clamp(p.priming===k?p.seaDraw||0:0);
+  const duration=spear?.57:1.22;
+  const active=p.seaStroke===k&&p.seaCD>0;
+  const u=active?clamp(1-p.seaCD/duration):1,power=active?p.seaPower||0:0;
+  const rise=(a,b)=>smooth((u-a)/(b-a)),wind=active?(1-rise(.025,.24))*power:smooth(draw);
+  const jab=spear?rise(0,.21)*(1-rise(.27,.83)):0;
+  const recoil=spear?0:rise(0,.078)*(1-rise(.079,.36));
+  const reload=spear?0:rise(.17,.5)*(1-rise(.69,.98));
+  const swing=spear?sin(PI*rise(.036,.77))*(1-power*.88):0;
+  const shield=sin(PI*clamp((p.guardPose||0)/.62));
+  const drift=.015*sin(t*2.71)*(1-wind);
+  return {spear,wind,draw,u,power,jab,recoil,reload,swing,shield,
+   loaded:spear||!active||u>.65,bolt:active?rise(.65,.94):1,
+   pull:wind,turn:.31*wind-.48*swing-.22*jab+.15*recoil,
+   xyz:[.255-.156*wind-.134*jab-.09*swing+.059*reload,
+     -.238+drift+.146*wind+.12*jab+.076*recoil-.084*reload,
+     -.41+.138*wind-(.41+.11*power)*jab+.134*recoil+.063*reload],
+   rot:[-.136+.073*wind-.126*swing,.089-.054*wind+.134*recoil-.173*reload,-.19+.152*wind+.34*swing-.68*reload]};
+ }
+ function swimmer(q,p,k,t){
+  const m=marine(p,k,t),{wind,jab,swing,recoil,reload,shield}=m;
+  const dive=!!p.dive,pitch=p.pitch||0,angle=dive?1.59+.37*pitch:.35+pitch*.71;
+  const stroke=sin(t*(p.moving?5.3:2.82));
+  const right=dive?[.287-.082*wind-.059*swing,.645-.19*wind+.375*jab-.15*recoil,-.291-.1*wind-.155*reload]:
+   [.315-.1*wind,.376+.099*wind+.083*jab,-.414+.165*wind-.285*jab+.12*recoil];
+  const angles=[-.12-.17*swing,angle+.09*recoil-.28*reload,-.16+.13*wind-.58*reload];
+  const hand=socket(right,angles,[0,-.026,-.24+.3*reload],.89);
+  hand[0]-=.047+.17*reload;
+  const support=m.spear?.38+.32*wind:1;
+  const blend=(a,b,u)=>a.map((x,i)=>x+(b[i]-x)*u);
+  const idle=[-.47-.15*stroke,dive?.465+.22*stroke:.246,-.103-.17*stroke];
+  const left=blend(k?blend(idle,hand,support):idle,[-.126,dive?.853:.51,-.46],shield);
+  Object.assign(q,{marine:m,diving:dive,swim:1,air:0,k:k||'hand',step:stroke*(p.moving?.89:.34),
+   wrist:k?right:null,left,angles,turn:k?m.turn:.11*stroke,swing:0,guard:!!(p.bag?.shellGuard||p.shell)});
+  return q;
+ }
  function pose(m,p,t){
   const a=m?.cycle,k=a?.tool==='dart'?'staff':a?.tool||p.tool,track=a?.track||k,u=a?.phase||0;
   let [x,y,z,yaw,pitch,roll,turn]=sample(track,u);
@@ -141,9 +202,22 @@ const Motion=(()=>{
   const swing=track==='food'?0:smooth(u/.4)*smooth((1-u)/.54);
   let wrist=track==='food'?[.186,.046+.622*lift,-.12-.242*lift]:
    [.338+.33*(x-.59)*push,.078+.68*(y+.59)*push+.13*lift,-.212-(.431*push+.22*turn)*lift-.204*wave*(1-lift)];
-  if(k==='bow')wrist=[.31,.221,-.424-.142*pull];
-  return {swordStyle:p.swordStyle,bowStyle:p.bowStyle,track,k,u,pull,loaded:(p.bag?.arrow>0||pull>0)&&!a,charge,spell:p.spell,tempered:p.tempered,step:wave*(1+.11*run),swing,time:t,stride,air:m?.air||0,swim:m?.swimming||0,turn,lift,
-   wrist:a||k!=='hand'?wrist:null,angles:[yaw*.85,pitch-.135+run*.17,roll*.8],
+  const aim=clamp(.5+(p.pitch||0)*.37)-.5;
+  if(k==='bow'){
+   wrist=[.248-.081*pull,.32+.172*pull+aim*.54,-.482-.114*pull];
+   yaw=-.12+.106*pull;pitch=.135+aim*2.29;roll=.24-.21*pull;
+  }
+  if(charge)wrist=[.29-.126*charge,.169+.204*charge+aim*.24,-.347-.192*charge];
+  if(k==='staff'&&charge)pitch+=aim*.97;
+  if(p.hook&&!a)wrist=[.297,.49+aim*.45,-.546];
+  if(p.gliding)wrist=[.465,.754,-.103];
+  const brace=['pick','axe','hammer','shovel'].includes(k)&&lift>.03;
+  const angles=[yaw*.85,pitch-.135+run*.17,roll*.8];
+  const support=socket(wrist,angles,[0,.204,0],.845);
+  const left=k==='bow'?socket(wrist,angles,[-.037,.043,.234+.342*pull],.845):p.gliding?[-.465,.754,-.103]:charge?[-.312,.38+.183*charge,-.436]:brace?
+   [-.324,.16,-.179].map((v,i)=>v+(support[i]-v)*smooth(lift*1.5)):null;
+  return {swordStyle:p.swordStyle,bowStyle:p.bowStyle,track,k,u,pull,loaded:(p.bag?.arrow>0||p.hasArrow||pull>0)&&!a,charge,spell:p.spell,tempered:p.tempered,step:wave*(1+.11*run),swing,time:t,stride,air:m?.air||0,swim:m?.swimming||0,turn,lift,
+   left,wrist:a||k!=='hand'||p.hook||p.gliding?wrist:null,angles,
    xyz:[x+.028*wave-(m?.sway||0),y+.012*sin(t*2.6)+stride*.02*sin(walk*2)-holster*.69-(m?.air||0)*.09-.078*run+(m?.nod||0),z-.031*wave],
    rot:[yaw+.041*wave,pitch-.11*run+sin(t*1.9)*.014-holster*.48,roll+.044*wave]
   };
@@ -173,7 +247,7 @@ const Motion=(()=>{
    prev=pair;
   }
  }
- return {create,begin,update,pose,sample,tracks,burst,trail};
+ return {create,begin,update,pose,sample,tracks,burst,trail,snapshot,receive,marine,swimmer};
 })();
 if(typeof module!=='undefined')module.exports=Motion;
 

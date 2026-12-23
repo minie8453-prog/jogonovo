@@ -4,6 +4,21 @@ Aventura de sobrevivência em primeira e terceira pessoa. Alfa para PC, teclado 
 
 [Jogar no Render](https://avesso-3d.onrender.com) · [Visão de produto e superprompt](SUPERPROMPT.md)
 
+## Alfa 0.11.0 • Luz das Marés
+
+Abra **M → Diário de bordo** e marque a Toca do Recife ou o Poço da Penumbra. Procure a borda circular de pedra. Desça pelo centro com Q, nade para o lado e procure uma pérola ou um prisma. A aba de rocha bloqueia arpões e protege de ataques diretos. Para sair, volte ao centro da abertura e suba com Espaço. O ar continua sendo consumido sob a pedra.
+
+| Arma | Clique rápido | Carga máxima ao soltar |
+| --- | --- | --- |
+| Lança de maré | 37 de dano em arco, 3,1 m | 0,72 s • 67 de dano, 4,55 m em estocada |
+| Arpão de mola | 69 de dano, 19 m | 1,12 s • 115 de dano, 30 m |
+
+Segure o botão esquerdo até a barra encher e solte para atacar. R, a roda do mouse e a defesa cancelam a carga. A troca de arma respeita a recarga anterior. O sonar do Náutilo mantém o disparo contínuo. Aliados continuam protegidos.
+
+Em **P → Opções**, ative **Reflexos na água** no Equilibrado, Alto ou Ultra com WebGL. O jogo desenha uma segunda vista da costa e do céu sobre a água e uma vista do céu através da superfície durante o mergulho. Reduza o nível ou desligue os reflexos se precisar poupar a placa de vídeo. O modo de compatibilidade usa iluminação e reflexos simplificados.
+
+O visitante e o anfitrião trocam a fase dos gestos, o item em uso, a carga da arma e os efeitos dos impactos. Quem hospeda controla o dano e os materiais recebidos. Os dois jogadores devem recarregar a página após a atualização.
+
 ## Alfa 0.10.0 • Costas vivas
 
 Em **M → Diário de bordo**, escolha **Marcar**. O rumo indica o centro de um habitat. Os animais se deslocam por ele. Procure as entradas das grutas pelo norte ou pelo sul. O **E** registra o animal que estiver na mira a até 12 m. As 16 descobertas anteriores continuam valendo. Há seis novas espécies. O diário completo rende três diamantes.
@@ -40,7 +55,7 @@ Em **M → Diário de bordo**, marque ilhas, continentes ou túneis de basalto. 
 | Q e Espaço | Descer e subir. Ao mergulhar, W segue a mira. |
 | E | Registrar uma espécie ou recolher um recurso |
 | R ou roda | Trocar entre lança e arpão de mola |
-| Clique esquerdo | Atacar com lança (37 de dano em arco), arpão (69 a até 19 m) ou sonar do Náutilo (51 em cone) |
+| Clique esquerdo | Atacar com lança ou arpão ao soltar. No Náutilo, usar o sonar (51 em cone) |
 | Botão direito | Repelir e bloquear golpes. Custa 30 de fôlego. A concha de choque aumenta o raio para 6 m e reduz a espera para 4 s. |
 | J | Embarcar em água funda, desembarcar ou voltar ao casco próximo. Para recolher à distância, selecione o submarino em I → Vestir. |
 | K e L | Trocar bateria e alternar a lanterna, respectivamente |

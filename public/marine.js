@@ -66,10 +66,18 @@ const Marine=(()=>{
  }
 
  function creature(g,v,t,low){
-  const k=v.kind,c=v.flash?rim:coats[k],a=t*(v.flee?10:k===9?1.2:k===16?1.6:3.6)+v.phase,f=sin(a);
+  const k=v.kind,c=v.flash?0xe9aa94:coats[k],a=t*(v.flee?10:k===9?1.2:k===16?1.6:3.6)+v.phase,f=sin(a);
   const tiny=low||v.d>12;
   const fade=v.limit?min(1,max(.01,(v.limit-v.d)/(v.limit*.14))):1;
-  g.place(v.x,v.y,v.z,v.yaw,v.scale*fade);
+  const fall=v.fall||0,shock=v.shock||0;
+  g.place(v.x,v.y,v.z,v.yaw,v.scale*fade*max(.002,1-max(0,(fall-.72)/.28)**2));
+  if(fall||shock){
+   // Inclinação da cabeça, contração do corpo e rolagem ao perder a flutuação.
+   const tilt=.48*shock-.32*fall,roll=.43*shock+2.68*min(1,fall*1.76);
+   let axes;
+   g.joint([0,0,0],.36*shock,tilt,roll,()=>{axes=g.axes});
+   g.axes=axes;
+  }
   if(k===9||k===16)return mammal(g,k,c,a,low||v.d>v.scale*6);
   if(k===19)return magma(g,a,c,tiny);
   if(v.d>26&&v.scale<2.2&&k!==7&&k!==20){
@@ -231,6 +239,32 @@ const Marine=(()=>{
   }
   g.place();
  }
+ function refuge(g,q){
+  const {x,y,z,inner,outer,deep}=q;
+  g.place(x,y,z);
+  const col=deep?0x263458:0x577b78,shade=deep?0x364165:0x436360;
+  const point=(angle,r,h)=>[r*sin(angle),h,r*cos(angle)];
+  for(let i=0;i<24;i++){
+   const a=i*tau/24,b=(i+1)*tau/24,l=sin(9*a+x)*.14;
+   const row=u=>[point(u,inner,-1.27),point(u,inner,.15+.095*cos(7*u)),point(u,(inner+outer)*.5,.26+.13*sin(5*u)),
+    point(u,outer,-.21),point(u,outer,-1.4)];
+   const A=row(a),B=row(b);
+   for(let j=0;j<5;j++)g.quad(A[j],A[(j+1)%5],B[(j+1)%5],B[j],j===4?shade:col,15);
+   if(i%2===1){
+    const p=point(a,inner+.68+l,.14);
+    g.gem(...p,.65+l,.42+l,.59,shade,15,6);
+    if(i%3!==1)for(let n=0;n<4;n++){
+     const tip=point(a+n*.064,inner+.72+.32*cos(n),.65+.29*sin(n+i));
+     g.log(p,tip,.084,.031,deep?0x69ddfa:n%2?0xff926a:0xe4bc64,5,deep?2:7);
+    }
+   }
+   if(i%3===0){
+    const foot=point(a,5.54,-q.drop+.16);
+    for(let j=-1;j<=1;j++)g.log(foot,point(a+.067*j,5.23+j*.29,-q.drop+1.2+.57*cos(a*4+j)),.126,.012,deep?0x8a97ff:0x37ad9e,6,2);
+   }
+  }
+  g.place();
+ }
  function cavern(g,q,t){
   g.place(q.x,q.y,q.z);
   const hot=q.hot,shallow=q.kind==='grotto',glow=hot?0xff4418:shallow?0xffad81:0x32dfff;
@@ -305,23 +339,43 @@ const Marine=(()=>{
    g.log([0,0,1.702],[.495*cos(a),.495*sin(a),1.749],.041,.089,brass,7);
   }
  }
- function gear(g,k,t=0){
+ function gear(g,k,t=0,m=null){
   if(k==='pod'){pod(g,t,true);return}
   if(k==='trident'||k==='speargun'){
    g.log([0,0,.34],[0,0,-.88],.051,.04,k==='trident'?0x8b5027:navy,9);
    for(let i=0;i<6;i++)g.log([0,0,.198-i*.064],[0,0,.165-i*.064],.056,.056,i%2?brass:navy,8);
    if(k==='speargun'){
     g.log([0,0,.09],[0,-.259,.118],.072,.044,brass);
-    g.log([0,.068,.07],[0,.068,-1.22],.019,.019,rim,7);
-    g.log([0,.068,-1.18],[0,.068,-1.42],.061,.001,rim);
+    const loaded=m?.loaded!==false,winch=(m?.bolt??1),pull=m?.wind||0;
+    const breech=loaded?.076+.174*pull-.76*(1-winch):-.79;
+    if(loaded)g.joint([0,.068,breech],0,0,0,()=>{
+     g.log([0,0,0],[0,0,-1.258],.019,.019,rim,7);
+     g.log([0,0,-1.25],[0,0,-1.504],.061,.001,rim);
+     for(const j of sides)g.log([.056*j,.002,-1.188],[0,0,-1.385],.009,.026,navy);
+    });
     for(const j of sides){
-     g.thread([[.044*j,0,-.43],[.16*j,.03,-.7],[.192*j,.046,-.823],[.029*j,.067,.07]],[.045,.041,.021,.012],orange,7);
+     g.thread([[.044*j,0,-.43],[.16*j,.03,-.7],[.192*j,.046,-.823],[.029*j,.067,breech]],[.045,.041,.021,.012],orange,7);
      g.log([.037*j,0,-.05],[.037*j,0,-.67],.033,.027,brass);
-     g.log([.054*j,.064,-1.13],[0,.068,-1.31],.009,.026,navy);
+     g.log([j*.073,.066,-.66],[j*.073,.147,-.67],.014,.009,navy,6);
+     g.gem(j*.073,.147,-.67,.014,.014,.014,cyan,2);
     }
+    g.joint([0,-.102,-.24],0,0,0,()=>{
+     for(let i=0;i<8;i++)g.log([-.078+i*.021,0,0],[-.057+i*.021,0,0],.069,.069,i%2?rim:brass,10);
+    });
    }else for(let j=-1;j<=1;j++){
     g.thread([[0,0,-.8],[.122*j,0,-.987],[.119*j,0,-1.16],[.118*j,0,-1.51+.184*abs(j)]],[.038,.024,.045,0],rim,7,9);
     g.gem(.12*j,0,-1.136,.045,.041,.079,cyan,2);
+   }
+   if(m?.wind>0){
+    const glow=m.wind*(.52+.15*sin(t*14));
+    for(const j of sides){
+     g.log([.048*j,0,-.16],[.048*j,0,-.16-.65*m.wind],.009,.007,cyan,6,2);
+     g.halo(.113*j,0,-.94,.32,cyan,glow);
+    }
+    for(let i=0;i<9;i++){
+     const a=i*2.4+t*4,u=(t*1.34+i/9)%1,r=.124*(1-u);
+     g.gem(r*cos(a),r*sin(a),-.94+.59*u,.008,.008,.032,cyan,2,4);
+    }
    }
   }else if(k==='helm'||k==='headlamp'){
    if(k==='helm'){
@@ -387,6 +441,22 @@ const Marine=(()=>{
   }
   g.place();
   for(const v of (game.away?game.wakes:field.effects)||[]){
+   if(v.k==='wound'){
+    const u=1-v.t/v.life;
+    if(v.dead){
+     const f=v.body,y=max(w.height(f.x,f.z)+.14,f.y-u*u*1.41);
+     creature(g,{...f,y,d:0,flash:false,shock:sin(PI*min(1,u*6)),fall:u},v.clock+min(.31,u)*1.7,low);
+    }
+    g.place();
+    for(let i=0;i<24;i++){
+     const a=i*2.4+u*.87,d=(1-(1-u)**4)*v.r*(.24+.7*abs(cos(i*7)));
+     const r=(.041+.029*sin(i*7))*v.r*(1-u);
+     const x=v.x+sin(a)*d+.24*u,y=v.y+cos(i*4.3)*.55*d+u*.36,z=v.z+cos(a)*d;
+     if(i%4===0)g.gem(x,y+.63*u,z,r*.46,r*.46,r*.46,0xd6f9ff,2,5);
+     else g.ball(x,y,z,r,r*.73,r*1.51,i%2?0xb32c43:0x862036,2,5,3);
+    }
+    continue;
+   }
    const h=1-v.t/.57;
    if(v.k==='hit')g.halo(v.x,v.y,v.z,.84,orange,.88*(1-h));
    for(let i=0;i<43;i++){
@@ -397,13 +467,25 @@ const Marine=(()=>{
   }
   for(const v of (game.away?game.spears:field.shots)||[]){
    const end=[v.x,v.y,v.z],source=v.guest!==!!game.away?game.other:p;
-   g.log(end,[v.x-v.dx,v.y-v.dy,v.z-v.dz],.052,.026,rim,6);
-   if(source)g.log([source.x+.21,source.y+1.26,source.z],end,.009,.007,brass,4);
+   const back=d=>[v.x-d*v.dx,v.y-d*v.dy,v.z-d*v.dz];
+   g.log(back(1.02),back(.19),.026,.023,rim,7);
+   g.log(back(.22),end,.074,.003,brass,7);
+   for(let i=0;i<7;i++){
+    const point=back(.19*i);point[1]+=.08*sin(t*25+i);point[0]+=.08*cos(t*23+i);
+    g.gem(...point,.022,.027,.022,cyan,2,5);
+   }
+   if(source){
+    const yaw=source.yaw||0;
+    const start=[source.x+.28*cos(yaw)+.55*sin(yaw),source.y+1.24+.55*sin(source.pitch||0),source.z+.28*sin(yaw)-.55*cos(yaw)];
+    const middle=start.map((c,i)=>(c+end[i])*.5);
+    middle[1]-=.088+.06*sin(t*16);
+    g.thread([start,middle,back(1.02)],[.007,.008,.007],brass,5);
+   }
   }
   for(const a of [p,game.other])if(a?.moored){
    const v=a.moored;g.place(v.x,v.y,v.z,v.yaw);pod(g,t,false);
   }
  }
- return {gear,garden,life,creature,pod};
+ return {gear,garden,life,creature,pod,refuge};
 })();
 if(typeof module!=='undefined')module.exports=Marine;

@@ -240,3 +240,8 @@ button.kit{padding:8px 3px;display:flex;flex-direction:column;gap:4px;min-width:
 @media(max-width:1020px){.worknav button{padding:7px}.worknav .ico{display:none}}
 
 @media (max-width:520px){.quality>div{grid-template-columns:repeat(2,1fr)}}
+
+.drawMeter{width:140px;margin:0 auto 9px;height:5px;background:#092f3ccc;box-shadow:0 1px 3px #04151791;border-radius:5px;overflow:hidden}
+.drawMeter i{display:block;height:100%;background:linear-gradient(90deg,#74eee1,#edffee);transition:width 75ms linear}
+.drawMeter.ready{box-shadow:0 0 12px #ffdf84}
+.drawMeter.ready i{background:#ffdf84}

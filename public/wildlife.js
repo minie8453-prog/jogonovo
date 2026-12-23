@@ -3,11 +3,20 @@
 const Wildlife=(()=>{
  const {sin,cos,atan2,PI,max,min,hypot,floor,abs}=Math;
  function create(W,w,players,solid,ground,s={day:1}){
-  const animals=[],active=new Set(),state=new WeakMap(),seed=w.seed+7351;
+  const animals=[],impacts=[],active=new Set(),state=new WeakMap(),seed=w.seed+7351;
   let scan=0,sight=38;s.hunted??={};
+  function impact(m,p,enemy){
+   const dead=m.hp<=0,life=dead?1.66:.49;
+   const angle=Math.atan2(m.x-p.x,p.z-m.z);
+   const body=enemy&&!dead?{x:m.x,y:m.y,z:m.z,h:m.h,type:m.type}:{...m};
+   impacts.push({life,left:life,dead,enemy,m:body,dx:sin(angle),dz:-cos(angle)});
+   if(impacts.length>12)impacts.shift();
+  }
   function hit(m,p,damage,say){
    if(!animals.includes(m))return;
    m.hp-=damage;const a=state.get(m);
+   m.flinch=.39;
+   impact(m,p,false);
    a.pace=3.6;a.angle=atan2(p.x-m.x,m.z-p.z);a.turn=2;
    if(m.hp>0)return say(p,W.names[m.kind]+' · '+m.hp+' PV','pain-'+m.kind);
    const yieldMeat=m.kind==='cow'?4:m.kind==='hen'||m.kind==='maca'?1:2;
@@ -74,9 +83,11 @@ const Wildlife=(()=>{
    }
   }
   function tick(dt,night){
+   for(let i=impacts.length-1;i>=0;i--)if((impacts[i].left-=dt)<=0)impacts.splice(i,1);
    if((scan-=dt)<=0){scan=1.36;populate()}
    const party=players();
    for(const m of animals){
+    m.flinch=max(0,(m.flinch||0)-dt);
     const a=state.get(m),bird=m.kind==='hen';
     a.time+=dt;a.turn-=dt;
     const p=party.length===2&&W.distance(m,party[1])<W.distance(m,party[0])?party[1]:party[0];
@@ -103,7 +114,7 @@ const Wildlife=(()=>{
     m.graze+=((a.pace?0:.81+.19*cos(a.time*(bird?12:3)))-m.graze)*min(1,dt*5);
    }
   }
-  return {animals,tick,hit,set sight(v){sight=min(110,max(38,v))}};
+  return {animals,impacts,impact,tick,hit,set sight(v){sight=min(110,max(38,v))}};
  }
  const dark=0x392937,cream=0xffecce,black=0x291f28,ochre=0xd3823e,rose=0xe29681;
  const sides=[-1,1];
@@ -111,7 +122,13 @@ const Wildlife=(()=>{
   const {kind:k,step,run,graze,size}=m,T=t+m.phase;
   const bird=k==='hen',sheep=k==='sheep',cow=k==='cow',stag=k==='deer';
   const walk=sin(step)*run,bob=run*abs(cos(step))*.067;
-  g.place(m.x,m.y,m.z,m.yaw,size*(sheep?.76:1));
+  const recoil=sin(PI*(m.flinch||0)/.39),fall=m.fall||0;
+  g.place(m.x,m.y+.127*recoil,m.z,m.yaw,size*(sheep?.76:1)*max(.004,1-max(0,(fall-.76)/.24)**2));
+  if(recoil>0||fall){
+   let pose;
+   g.joint([0,0,0],0,-.31*recoil,1.52*min(1,fall*2.1)+.128*recoil,()=>{pose=g.axes});
+   g.axes=pose;
+  }
   if(k==='turtle'){
    g.ball(0,.234,0,.391,.252,.515,0x33756a);
    g.ball(0,.182,.527,.158,.127,.191,0x8baf61);

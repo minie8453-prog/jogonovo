@@ -469,7 +469,7 @@ const Art=(()=>{
   const gear=k=>{if(k)(typeof module!=='undefined'?require('./marine'):Marine).gear(g,k)};
   const c=coats[col]||coats[0],t=pose.time||0,air=pose.air||0,swim=pose.swim||0,stride=pose.stride??abs(step);
   const breath=.011*sin(2.83*t),turn=pose.turn||0,lift=pose.lift||0;
-  const bob=.039*abs(step)+breath-.057*air-.04*swim,lean=-(stride*.107+.092*swing+.48*swim);
+  const bob=.039*abs(step)+breath-.057*air-.04*swim,lean=pose.marine?-.45:-(stride*.107+.092*swing+.48*swim);
   const hip=.658+bob;
   for(let j of [-1,1]){
    const phase=j*step,raise=max(0,phase)*.169+air*(j>0?.19:.034);
@@ -496,7 +496,7 @@ const Art=(()=>{
     const top=[p0,p1,p2,p3],edges=top.map(([x,y,z],i)=>[x+.025,y-.096+i*.009,z+.032]);
     for(let i=0;i<3;i++)g.quad(top[i],edges[i],edges[i+1],top[i+1],j?0xff7544:berry,7);
    }
-   g.joint([0,.766+breath*.46,-.014],.105*sin(t*.89)+.086*step-.24*turn,.042*sin(1.5*t)+.046-.09*lift,-.06+.023*cos(t),()=>{
+   g.joint([0,.766+breath*.46,-.014],.105*sin(t*.89)+.086*step-.24*turn,(pose.diving?.93:0)+.042*sin(1.5*t)+.046-.09*lift,-.06+.023*cos(t),()=>{
     g.piece('face'+npc,m=>head(m,npc));
     if(outfit.head)g.joint([0,.134,-.029],0,0,0,()=>gear(outfit.head),1.13);
     const blink=1-.954*max(0,1-abs(t%3.76-1.8)/.112);
@@ -514,13 +514,24 @@ const Art=(()=>{
      elbow=[.344+f[0]*.16,.248+f[1]*.42,f[2]*.4+.075];
      fist=f;
     }
-    if(tool==='bow'&&j<0){
+    if(tool==='bow'&&j<0&&!pose.left){
      const u=pose.pull||0;fist=[.18-u*.28,.265,-.311+.26*u];
      elbow=[-.26-.23*u,.155+.14*u,-.182+.25*u];
     }
-    if(swim){
+    if(swim&&!pose.marine){
      elbow=[j*.48,.385-.079*step*j,-.153];
      fist=[j*.51,.314+.101*step*j,-.342*step*j-.189];
+    }
+    if(pose.marine&&j>0&&!carry)fist=[.486,.461-.24*step,-.192+.23*step];
+    if(j<0&&pose.left)fist=pose.left;
+    if(pose.marine||j<0&&pose.left||j>0&&pose.wrist){
+     // Ajuste de dois segmentos com cotovelo voltado para fora.
+     const d=fist.map((v,i)=>v-shoulder[i]),len=max(.001,hypot(...d));
+     const dir=mul(d,1/len),reach=min(.747,len);
+     fist=add(shoulder,mul(dir,reach));
+     const pole=[j*.81,-.72,.39],dot=dir.reduce((a,v,i)=>a+v*pole[i],0);
+     const bend=unit(sub(pole,mul(dir,dot)));
+     elbow=add(add(shoulder,mul(dir,reach*.485)),mul(bend,sqrt(max(.001,.142-.25*reach*reach))));
     }
     if(air&&!swing)fist[0]+=j*.183*air;
     g.log(shoulder,elbow,.119,.094,c,8,7);
@@ -534,7 +545,15 @@ const Art=(()=>{
     g.ball(...fist,.098,.102,.096,hide,7,8,4);
     for(let q=0;q<3;q++)g.ball(fist[0],fist[1]+(q-1)*.045,fist[2]-.065,.077,.026,.036,0x5c3130,7,6,3);
     g.ball(fist[0]-j*.053,fist[1]+.051,fist[2]-.06,.046,.06,.046,saddle,7,6,3);
-    if(carry&&!swim)implement(g,tool,fist,pose.angles||[0,-.55,.082],.845,t,pose);
+    if(carry&&pose.marine)g.joint(fist,...pose.angles,()=>{
+     (typeof module!=='undefined'?require('./marine'):Marine).gear(g,tool,t,pose.marine);
+    },.89);
+    else if(carry&&!swim)implement(g,tool,fist,pose.angles||[0,-.55,.082],.845,t,pose);
+    if(j<0&&pose.marine?.shield>.02&&pose.guard)g.joint(fist,0,pose.angles[1],0,()=>gear('shellGuard'),.65);
+    if(j<0&&pose.charge>0)g.halo(...fist,.38*pose.charge,0x75eaff,.55);
+    if(j>0&&tool==='sword'&&pose.swing>.25)g.joint(fist,...pose.angles,()=>{
+     for(let i=0;i<5;i++)g.halo(-.033*i,.812,.016*i,.227,0xb3eafa,pose.swing*(5-i)*.058);
+    });
    }
   });
  }

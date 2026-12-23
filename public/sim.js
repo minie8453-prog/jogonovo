@@ -8,7 +8,11 @@ const Simulation = (s,world,emit=()=>{},away=false)=>{
  const marine=W.V.sea;marine.ready(s.p);
  A.ready(s.p);s.victories??={};s.discovered??={};
  let guest=null,mobs=[];
- let hit=new Map();
+ let hit=new Map(),contactId=0;
+ function contact(p,t){
+  if(!t||!Number.isFinite(t.x+t.y+t.z))return;
+  p.contact={id:++contactId,k:t.k,x:t.x,y:t.y,z:t.z,h:t.h,mat:t.mat,col:t.col};
+ }
  const base=()=>Object.values(s.base);
  const players=()=>guest?[s.p,guest]:[s.p];
  const by=(p,k,r=5)=>base().find(n=>n.k===k&&distance(n,p)<r);
@@ -256,7 +260,7 @@ const Simulation = (s,world,emit=()=>{},away=false)=>{
   if(!cmd||typeof cmd!=='object'||p.failed)return;
   const {op,k,idx}=cmd;
   if(p.pinned){if(op==='struggle')magic.escape(p);return}
-  if(['ward','change','marineHit'].includes(op))return sea.combat(p,op);
+  if(['ward','change','marineHit','draw','release','cancelDraw'].includes(op))return sea.combat(p,op);
   if(['wear','lamp','pod','recall','battery','observe'].includes(op))return sea.control(p,op,k);
   if(p.swim&&(op==='hit'||op==='shoot'))return sea.combat(p,'marineHit');
   if((p.dive||p.pilot)&&['build','fill','grapple','use','remove','trade','store'].includes(op))return;
@@ -283,7 +287,7 @@ const Simulation = (s,world,emit=()=>{},away=false)=>{
     const {n,why}=plan(p,k,cmd.rot);
     if(why)return say(p,why);
     if(k==='chest')n.bag={};
-    s.base[n.id]=n;gathered=clearLoose(p,n);
+    s.base[n.id]=n;contact(p,n);gathered=clearLoose(p,n);
     if(pad(n))world.apply(s.soil,s.base);
     if(k==='fire')p.home=[n.x+1.25,n.z];
     if(k==='beacon')s.win=true;
@@ -304,7 +308,7 @@ const Simulation = (s,world,emit=()=>{},away=false)=>{
   if(op==='fill'){
    if(p.cd>0)return;
    if(t?.k!=='ground'||p.tool!=='shovel')return say(p,'Mire com a pá no solo escavado.');
-   p.cd=.32;return mine(p,t,true);
+   p.cd=.32;contact(p,t);return mine(p,t,true);
   }
   if(op==='trade'&&t?.k==='shop'&&Number.isInteger(idx)){
    let deal=W.trades(t,s.day)[idx];
@@ -349,6 +353,7 @@ const Simulation = (s,world,emit=()=>{},away=false)=>{
   if(['staff','bow'].includes(p.tool)&&(t?.k==='mob'||t===s.p||t===guest))return say(p,'Segure o clique para lançar.');
   p.cd=({sword:p.swordStyle==='saber'?.32:.43,axe:.61,hammer:.76,staff:.58,shovel:.44})[p.tool]||.36;
   if(!t)return say(p,'','miss');
+  if(t.k!=='animal'&&t.k!=='mob')contact(p,t);
   if(t.k==='ground')return mine(p,t);
   if(t.k==='animal'){
    if(op!=='hit'||distance(p,t)>3.1)return say(p,'Aproxime-se para caçar.');
