@@ -4,6 +4,15 @@ Aventura de sobrevivência em primeira e terceira pessoa. Alfa para PC, teclado 
 
 [Jogar no Render](https://avesso-3d.onrender.com) · [Visão de produto e superprompt](SUPERPROMPT.md)
 
+## Alfa 0.12.0 • Tripulação
+
+- **Personalizar** no início e em **Meu perfil**. Escolha um dos quatro personagens, quatro roupas, cinco cores e quatro acessórios na prévia 3D. O visual fica neste navegador e vale ao retomar os mundos. Capacetes e lanternas têm preferência sobre o chapéu. Use **V** para alternar a câmera.
+- **Novo mundo → Criar mundo com amigo** ou **P → Criar sala com amigos** gera um código. Escolha de dois a quatro lugares incluindo o dono, senha opcional e fogo amigo. O progresso fica com o mundo do anfitrião.
+- **C → Viagem → Veleiro Andorinha**. Construa a bancada e reúna 16 madeiras, duas lonas, duas barras de cobre e quatro fibras. Nade na superfície até águas livres e use **N**. **W/S** avançam e dão ré, **A/D** viram o leme, **Espaço** freia, **R** centraliza a vista e **N** ancora e desembarca. Para recolher, use o inventário. Cada veleiro tem um piloto.
+- O mar escurece com a profundidade e a distância, e as ondas se quebram em faixas de espuma. O ciclo completo dura 24 minutos. A chuva silencia no mergulho e não há ruído contínuo de vento.
+- **B** mostra a quantidade de peças possíveis e o estoque por material. **C** mantém a receita escolhida ao cruzar outras com o mouse. A lista e os detalhes podem rolar com a ação sempre à vista.
+- Em **Opções**, combine o modo Econômico com a distância Longa. Os atalhos mudam o horizonte e o alcance das criaturas. Há ajustes independentes para resolução, grama, copas, recifes e silhuetas. No modo de compatibilidade os limites são menores.
+
 ## Alfa 0.11.0 • Luz das Marés
 
 Abra **M → Diário de bordo** e marque a Toca do Recife ou o Poço da Penumbra. Procure a borda circular de pedra. Desça pelo centro com Q, nade para o lado e procure uma pérola ou um prisma. A aba de rocha bloqueia arpões e protege de ataques diretos. Para sair, volte ao centro da abertura e suba com Espaço. O ar continua sendo consumido sob a pedra.
@@ -66,7 +75,7 @@ O mapa é gerado por regiões com base na semente. A migração procura conserva
 
 ## Alfa 0.8.0 • O rugido do vale
 
-Em **M**, escolha uma região e role até o **Caderno de caça**. Cinco desafios premiam o uso de magias diferentes, a pontaria com o arco, os saltos na gruta, a caça aos dois lobos no mesmo dia e a exploração da costa. No cooperativo, volte pelo Tear para guardar os feitos. Cada objetivo paga uma vez por mundo de origem. As duas vitórias de Duas estações precisam acontecer no mesmo mundo e no mesmo dia.
+Em **M**, escolha uma região e role até o **Caderno de caça**. Cinco desafios premiam o uso de magias diferentes, a pontaria com o arco, os saltos na gruta, a caça aos dois lobos no mesmo dia e a exploração da costa. No cooperativo privado, o anfitrião salva os feitos do grupo. Cada objetivo paga uma vez por mundo de origem. As duas vitórias de Duas estações precisam acontecer no mesmo mundo e no mesmo dia.
 
 Os guardiões dão pistas com o corpo e o som. Umbra sopra fogo, Neval expele gelo e o Vigia combina golpes com os dois braços. O chão se levanta depois do impacto. O espadachim se reposiciona depois do segundo corte. As vozes de dano, os rugidos e os efeitos de canalização são sintetizados pelo navegador.
 
@@ -202,21 +211,23 @@ Use Node.js 22 ou 24. Na pasta do projeto, execute `npm test` para testar e `npm
 
 Cada fundação mede três metros. Mire no chão para encaixar. Apoie o primeiro telhado em uma parede, janela ou porta. Para cobrir o meio do salão, mire no piso ou na beirada de uma peça vizinha. Cada trecho precisa de piso e de uma ligação lateral até o apoio. Comece pontes à beira da água. A prévia vermelha explica o motivo da recusa. O último acampamento aparece na bússola.
 
-## Uma visita por vez
+## Salas e convites
 
-**Convite** — o anfitrião usa E no Tear e cria uma sala. A outra pessoa usa **Entrar com amigo** no menu. O visitante recebe ferramentas emprestadas, pode construir, trocar e explorar. Os aliados têm proteção contra dano mútuo. Voltar pelo portal leva recursos e XP obtidos para o último mundo do visitante, ou cria um refúgio se for a primeira visita. Fechar a aba sem extrair descarta a mochila de visita.
+**Cooperação**. Digite o código em **Entrar com amigo** ou envie seu ID de **Meu perfil** ao anfitrião para receber um convite de cinco minutos. Consulte **Atualizar** no perfil e digite a senha, se houver. Os aliados começam com duas frutas e ganham itens jogando. A posição, o equipamento, a mochila e o XP de cada integrante pertencem àquele mundo. O código da sala pode mudar. Guarde o cookie do navegador em que entrou para manter a identidade. Pessoas usando o mesmo perfil do navegador compartilham essa identidade. O Tear continua disponível para as fendas.
+
+**Cópia online opcional**. No mundo do dono, abra **P → Nuvem**, entre ou crie uma conta, confirme o e-mail e escolha **Ativar salvamento na nuvem**. O Supabase recebe o estado completo desse mundo, inclusive os nomes e o progresso dos convidados. Só a conta que salvou pode carregar a cópia em **Mundos na nuvem**. A conta do anfitrião não substitui o cookie do visitante. Ao mudar de dispositivo, aguarde o status de sincronização antes de fechar. Se duas cópias divergirem, o jogo preserva a cópia local. O esquema e as políticas de acesso ficam em `supabase/migrations`.
 
 **Fendas** — o anfitrião opta por invasões enquanto joga. Em outro mundo, alguém com um Tear escolhe invadir. Uma fenda disponível é sorteada. O brilho azul discreto é a pista da chegada. O invasor pode lutar, coletar ou saquear até três unidades de madeira de baús. O que pode levar para casa é a madeira saqueada, e precisa voltar pelo arco em até quatro minutos. Em caso de derrota, queda ou tempo esgotado, o anfitrião recupera a reserva. A entrada seguinte por fenda tem intervalo mínimo de 30 segundos. Códigos privados são de confiança e dão acesso de cooperador.
 
-O navegador do anfitrião executa a simulação, valida as ações e mantém o save. O serviço Node entrega os arquivos, aproxima os dois navegadores e retransmite mensagens em memória. Amigos tentam estabelecer um canal WebRTC com STUN do Google, com transporte HTTP alternativo. Uma ligação direta pode expor o IP do participante ao amigo. Em invasões, os dados do jogo passam pelo intermediário. A voz permanece opcional e direta. O serviço não grava partidas em disco. A sala termina se o anfitrião sair. Mantenha a aba ativa. O serviço gratuito pode adormecer na inatividade e está sujeito a limites de uso e tráfego.
+O navegador do anfitrião executa a simulação, valida as ações e mantém o save. O serviço Node entrega os arquivos, conecta os navegadores e retransmite mensagens em memória. Amigos tentam estabelecer um canal WebRTC com STUN do Google, com transporte HTTP alternativo. Uma ligação direta pode expor o IP do participante ao amigo. Em invasões, os dados do jogo passam pelo intermediário. A voz é opcional e liga o anfitrião a cada visitante que a habilitar. O serviço não grava partidas em disco. A sala termina se o anfitrião sair. Mantenha a aba ativa. O serviço gratuito pode adormecer na inatividade e está sujeito a limites de uso e tráfego.
 
 ## Saves, desempenho e limites da alfa
 
 - Saves locais por navegador, dispositivo e endereço. Salvamento automático a cada 15 segundos e ao sair. Faça cópias em P antes de apagar dados ou trocar de computador. Restaure apenas cópias próprias em Meus mundos.
 - Malha tridimensional contínua com regiões de 24 metros, cache limitado, descarte por distância, detalhes simplificados ao longe e modo econômico com resolução reduzida e 30 quadros por segundo como teto. O mapa cresce por demanda. A precisão numérica limita distâncias extremas. A escavação volumétrica é local. Minas extensas podem demorar mais para atualizar.
 - Biomas, rios, vegetação e mercadores são reconstruídos a partir da semente. O save guarda construções, profundidades alteradas, personagem, relógio e clima. Saves anteriores mantêm a base e os itens, mas plantas, minérios e mascates podem mudar de lugar. Recursos voltam depois de alguns dias. A capacidade do armazenamento do navegador e o tamanho da base afetam mundos antigos.
-- Versão experimental de dois jogadores. Uma região altamente construída pode exceder o limite da mensagem online. O transporte HTTP pode resultar em atraso. Não há conta central, proteção competitiva contra alteração de saves, reconexão automática de uma visita nem invasões offline.
-- Os testes de rede executam dois clientes locais com o transporte HTTP. Uma sessão WebRTC entre redes externas requer teste em computadores distintos.
+- Salas para até quatro jogadores. Uma região altamente construída pode exceder o limite da mensagem online. O transporte HTTP pode resultar em atraso. Não há proteção competitiva contra alteração de saves, reconexão automática de uma visita nem invasões offline.
+- Os testes de rede executam dois e quatro clientes locais com o transporte HTTP. Uma sessão WebRTC entre redes externas requer teste em computadores distintos.
 
 ## Organização
 

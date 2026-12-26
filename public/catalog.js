@@ -88,7 +88,7 @@ const Catalog=(()=>{
   'Ferramentas':['axe','pick','shovel','hammer','torch'],
   'Armas':['bow','arrow','sword','staff','reedBow','saber','tideBow','winterBlade','hammer','axe'],
   Mergulho:Ocean.diving,Armadura:Ocean.armor,
-  'Forja':['steel','bronze','forge'],'Viagem':['sail','glider','hook','mantle'],
+  'Forja':['steel','bronze','forge'],'Viagem':['cutter','sail','glider','hook','mantle'],
   'Construções':World.build,'Comida':['stew','jam','roast','tonic']
  };
  const categories={'Todas':World.build,'Abrigo':['floor','wall','door','window','roof','bridge'],'Telhados':World.roofs,'Oficina':['bench','forge','altar'],'Paredes':[...World.walls,'window'],'Portas':World.doors,'Mobília':['fire','bench','chest','lamp'],'Viagem':['gate','beacon']};
@@ -132,6 +132,10 @@ const Catalog=(()=>{
   return '<div class="loadout">'+row+'</div><div class="kitStats">Proteção de armadura &nbsp; '+Ocean.defense(p)+'% &nbsp; · &nbsp; Reserva de ar &nbsp; '+Ocean.capacity(p)+' s</div>';
  }
  function details(k,bag){
+  const html=contents(k,bag),i=html.lastIndexOf('<button class="primary action"');
+  return '<div class="recipeBody">'+(i<0?html:html.slice(0,i))+'</div>'+(i<0?'':'<div class="recipeFoot">'+html.slice(i)+'</div>');
+ }
+ function contents(k,bag){
   const p=game.p,amt=amount(p,k),equipped=p.tool===k;
   const style=Voyage.gear[k],active=style?p[style+'Style']===k:equipped&&!p[k+'Style'];
   const title=(k==='hand'?'<div class="showcase emptyHands">'+icon('hand')+'</div>':display(k))+
@@ -142,6 +146,7 @@ const Catalog=(()=>{
     const current=p.outfit[Ocean.slots[k]];
     return title+'<span class="notice">'+Ocean.slotNames[Ocean.slots[k]]+' · '+(names[current]||'Vazio')+'</span>'+confirm('wear:'+k,Ocean.worn(p,k)?'Retirar':'Equipar',false);
    }
+   if(k==='cutter')return title+(p.boat&&!p.boat.on?confirm('packBoat','Recolher veleiro',false):confirm('helm',p.boat?.on?'Ancorar e desembarcar':'Assumir o leme',false));
    if(k==='pod')return title+'<span class="notice">Carga · '+Math.ceil(p.battery)+' s &nbsp; · &nbsp; K troca a bateria</span>'+
     (p.moored?confirm('recall','Recolher submarino',false):confirm('recipe:cell','Fabricar bateria',false));
    if(k==='cell')return title+confirm('recipe:cell','Ver receita',false);

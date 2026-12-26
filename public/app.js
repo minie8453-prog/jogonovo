@@ -73,7 +73,7 @@ function modal(id,title,content,wide=false,work=false){
 function back(){
  if(section==='error'){location.reload();return}
  if(section==='wait'&&link){finish(0,'Conexão cancelada.');return}
- if(section==='options'||section==='guide'||section==='portal'&&pageBefore==='pause'){
+ if(section==='cloud'||section==='options'||section==='guide'||section==='portal'&&pageBefore==='pause'){
   if(pageBefore==='pause'&&game){pageBefore='';pause();return}
  }
  section='';pageBefore='';$('sheet').hidden=true;
@@ -82,18 +82,58 @@ function back(){
 function lobby(){
  $('lobby').hidden=false;$('hud').hidden=true;
  $('menu').innerHTML=(slots.length?btn('continue','Continuar','play','primary')+btn('slots','Meus mundos','home'):'')+
- btn('new','Novo mundo',slots.length?'plus':'play',slots.length?'':'primary')+btn('join','Entrar com amigo','users')+btn('guide','Guia de campo','book');
+ btn('new','Novo mundo',slots.length?'plus':'play',slots.length?'':'primary')+btn('join','Entrar com amigo','users')+btn('profile','Meu perfil • Convites','users')+btn('closet','Personalizar','bag')+btn('cloud','Mundos na nuvem','home')+btn('guide','Guia de campo','book');
  $('corner').innerHTML='<button data-do="sound" aria-label="Alternar som">'+icon(opt.volume?'sound':'mute')+'</button><button data-do="options" aria-label="Opções">'+icon('settings')+'</button>';
+}
+let draft,spin;
+function closet(){
+ const choices=[['Personagem','Nico','Íris','Dara','Otto'],['Roupa','Trilha','Maré','Manto','Guarda'],['Cabeça','Óculos','Palha','Capitão','Astral']];
+ const palette=['Jade','Brasa','Ameixa','Azul','Mel'];
+ const group=(label,entries,i)=>'<fieldset><legend>'+label+'</legend><div>'+entries.map((name,j)=>
+  '<button data-do="look:'+i+j+'" aria-pressed="'+(draft[i]===j)+'" '+(i===3?'aria-label="'+name+'" title="'+name+'" style="background:#'+Art.coats[j].toString(16).padStart(6,'0')+'"':'')+'>'+(i===3?'':name)+'</button>').join('')+'</div></fieldset>';
+ modal('closet','Personalizar','<div class="wardrobe"><div class="portrait"><canvas id="portrait" width="456" height="594"></canvas><div>'+
+  btn('spin:left','↶ Girar')+btn('spin:right','Girar ↷')+'</div></div><div class="looks">'+
+  choices.map(([label,...entries],i)=>group(label,entries,i)).join('')+group('Cor do tecido',palette,3)+
+  '<small>O visual vale para todos os mundos neste navegador. Capacetes e lanternas cobrem o chapéu enquanto equipados.</small>'+
+  btn('dress','Salvar visual','bag','primary action')+'</div></div>',true);
+ portrait();
+}
+function portrait(){
+ const canvas=$('portrait');if(!canvas?.width)return;
+ const mesh=new Art.Mesh();
+ mesh.place(0,0,0,spin);
+ Art.hero(mesh,draft[3],0,0,'hand',false,{style:draft,time:.45});
+ const zoom=draft[2]===3?2.58:3.06;
+ Soft3D(canvas,true).render({eye:[0,draft[2]===3?1.08:.96,-3.55],look:[0,0,1],right:[-1,0,0],up:[0,1,0],
+  focal:[zoom*canvas.height/canvas.width,zoom],sun:Art.unit([-.48,.81,-.6]),horizon:[1,1,1],day:1,dusk:0,
+  light:[1.04,1,.95],time:0,fires:[],rain:0,dist:200},[],mesh.a,[]);
 }
 function character(){
  return '<label>Seu nome<input id="nickname" maxlength="15" value="'+esc(opt.name)+'"></label><div class="row"><b>Casaco</b><div class="row">'+Art.coats.map((c,i)=>'<button data-do="color:'+i+'" class="swatch '+(opt.color===i?'sel':'')+'" aria-label="Cor '+(i+1)+'" style="background:#'+c.toString(16).padStart(6,'0')+'"></button>').join('')+'</div></div>'+btn('turn','Ver outro lado','','mini turn');
 }
+function roomOptions(){
+ return '<div class="roomSettings"><label>Jogadores, incluindo você<select id="seats"><option>2</option><option>3</option><option>4</option></select></label><label>Senha opcional<input type="password" id="roomPass" autocomplete="new-password" maxlength="48" placeholder="Só por código"></label></div><label class="row">Fogo amigo<input type="checkbox" id="friendly"></label>';
+}
+function configureRoom(){
+ modal('room','Criar sala privada','<p>O progresso de cada participante fica neste mundo. Convide pessoas de confiança. A conexão direta pode revelar seu IP aos participantes.</p>'+roomOptions()+btn('host','Abrir e gerar código','users','primary action'));
+}
+async function profile(){
+ modal('profile','Meu perfil','<p>Buscando convites…</p>');
+ try{
+  const r=await fetch('/pair',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({op:'profile'})});
+  const {id,list}=await r.json();
+  if(section!=='profile'||!id)throw Error();
+  modal('profile','Meu perfil','<div class="row"><span class="code">'+esc(id)+'</span>'+btn('copyId:'+id,'Copiar ID')+'</div><p>Este é seu ID neste navegador. Envie a um amigo para receber um convite. Ele dura cinco minutos.</p><h3>Convites</h3><div class="stack">'+
+   (list.map(v=>btn('accept:'+v.code,esc(v.name)+' · Entrar'+(v.password?' com senha':''),'users')).join('')||'<p>Nenhum convite pendente.</p>')+btn('profile','Atualizar')+btn('closet','Personalizar personagem','bag')+'</div>');
+ }catch{if(section==='profile')modal('profile','Meu perfil','<p>Não foi possível consultar os convites.</p>'+btn('profile','Tentar de novo'))}
+}
 function newWorld(){
  modal('new','Abrir um mapa','<p>A chuva juntou dois mapas antigos. Descubra os cinco biomas, erga seu abrigo e reconstrua o Tear para atravessar entre mundos.</p>'+
- '<label>Nome do mundo<input id="title" maxlength="22" value="Vale das Brumas"></label><label>Semente &nbsp; <small>Mesmo número, mesmo terreno</small><input id="seed" type="number" min="1" max="2147483647" value="'+(1+floor(Math.random()*2147483646))+'"></label>'+character()+btn('start','Começar aventura','play','primary action'));
+ '<label>Nome do mundo<input id="title" maxlength="22" value="Vale das Brumas"></label><label>Semente &nbsp; <small>Mesmo número, mesmo terreno</small><input id="seed" type="number" min="1" max="2147483647" value="'+(1+floor(Math.random()*2147483646))+'"></label>'+character()+roomOptions()+'<p>Para jogar com amigos, crie uma sala e envie o código. O mundo e os inventários ficam com o anfitrião. Convide alguém de confiança. Uma conexão direta pode revelar seu IP.</p>'+btn('together','Criar mundo com amigo','users','primary action')+btn('start','Começar sozinho','play','action'));
 }
 function identity(){opt.name=clean($('nickname')?.value||opt.name).slice(0,15);write('options',opt)}
 function init(s,away=false){
+ if(!away&&opt.style){s.p.style=opt.style.slice();s.p.color=opt.color}
  if(!Array.isArray(s.protectedAreas)){
   const centers=[];
   for(const b of [s.p,...Object.values(s.base)])if(!centers.some(([x,z])=>hypot(x-b.x,z-b.z)<16))centers.push([b.x,b.z]);
@@ -115,7 +155,7 @@ function init(s,away=false){
  delete s.p.contact;
  const sim=Simulation(s,w,(p,m,fx)=>{
   if(p===s.p){note(m,fx);if(section&&['bag','craft','trade','chest','build','grimoire','villager'].includes(section))refresh()}
-  else link?.notify(m,fx);
+  else link?.notify(m,fx,p);
  },away);
  if(!away&&(s.p.dive||s.p.pilot)){
   // Ao carregar, uma antiga fossa pode ter se transformado numa bancada de coral.
@@ -143,7 +183,7 @@ function save(manual=false){
  if(!write(slot,copy)){note('Sem espaço para salvar. Exporte seu mundo no menu.');return}
  let meta={slot,title:s.title,day:s.day,seed:s.seed,xp:s.p.xp};
  slots=[meta,...slots.filter(v=>v.slot!==slot)];
- write('slots',slots);if(manual)note('Mundo salvo neste navegador.','craft');
+ write('slots',slots);Cloud.sync(slot,copy);if(manual)note('Mundo salvo neste navegador.','craft');
 }
 function load(id){
  let s=read(id,null);
@@ -158,15 +198,15 @@ function home(){
 function pause(){
  save();let v=game.away,a=link?.host;
  modal('pause',v?'Em visita':esc(game.s.title),'<p>'+ (link?'A partida online continua com o menu aberto.':'O mundo está pausado. O progresso fica neste navegador.')+'</p><div class="stack">'+
- btn('back','Voltar ao jogo','play','primary')+(!v?btn('save','Salvar agora','book')+btn('backup','Baixar cópia do mundo','home'):'')+
- (link?.connected?btn('voice',link.voice.on?'Desligar microfone':'Ativar voz por proximidade',link.voice.on?'mute':'sound')+'<small>Até 26 m, com amigos e invasores. Os dois precisam ativar. A conexão direta pode revelar seu IP à outra pessoa. T desliga.</small>':'')+
- (a?btn('portal','Minha sala • '+link.code,'gate'):'')+btn('options','Opções','settings')+btn('guide','Guia de campo','book')+btn('quit',v?'Sair sem extrair':'Salvar e voltar ao início','exit')+'</div>');
+ btn('back','Voltar ao jogo','play','primary')+(!link?btn('room','Criar sala com amigos','users'):'')+(!v?btn('save','Salvar agora','book')+btn('cloud','Nuvem','home')+btn('backup','Baixar cópia do mundo','home'):'')+
+ (link?.connected?btn('voice',link.voice.on?'Desligar microfone':'Ativar voz por proximidade',link.voice.on?'mute':'sound')+'<small>Até 26 m, com amigos e invasores. Anfitrião e visitante precisam ativar. A voz funciona entre o dono e cada visitante. A conexão direta pode revelar seu IP à outra pessoa. T desliga.</small>':'')+
+ (a?btn('portal','Minha sala • '+link.code,'gate'):'')+btn('options','Opções','settings')+btn('guide','Guia de campo','book')+btn('quit',v?(link?.coop?'Sair da sala':'Sair sem extrair'):'Salvar e voltar ao início','exit')+'</div>');
 }
 const levels=[
- ['Econômico','Até 30 quadros por segundo. Grama próxima e sombras simples.'],
+ ['Econômico','Até 30 quadros por segundo. Horizonte de 100 m, monstros até 78 m e grama até 6 m.'],
  ['Equilibrado','Grama até 18 m, sombras dinâmicas e feixes suaves de luz.'],
  ['Alto','Luz volumétrica, horizonte de 168 m, fauna até 102 m e recifes até 80 m.'],
- ['Ultra','Horizonte de 216 m e fauna até 140 m. Indicado para placas de vídeo mais potentes.']
+ ['Ultra','Horizonte de 232 m e criaturas até 164 m. Indicado para placas de vídeo mais potentes.']
 ];
 function options(){
  modal('options','Opções','<label>Volume<input id="volume" type="range" min="0" max="100" value="'+round(opt.volume*100)+'"></label><label>Sensibilidade do mouse<input id="sens" type="range" min="5" max="50" value="'+round(opt.sens*10)+'"></label><fieldset class="quality"><legend>Qualidade gráfica</legend><div>'+levels.map(([title,desc],i)=>'<button data-do="quality:'+i+'" aria-pressed="'+(i===opt.quality)+'">'+title+'</button>').join('')+'</div><p>'+(scene?.soft?'Modo de compatibilidade ativo. Sombras e feixes de luz exigem WebGL.':levels[opt.quality][1])+'</p></fieldset>'+Expedition.settings()+'<label class="row">Câmera em terceira pessoa<input type="checkbox" id="third" '+((game?.third??opt.third)?'checked':'')+'></label>'+btn('back','Concluir','','primary action'));
@@ -188,15 +228,15 @@ function chest(){
  let t=aim();if(t?.k!=='chest')return note('Olhe para o baú.');
  modal('chest','Baú de viagem','<p>Em invasões, até três unidades de madeira podem ser levadas. Os outros materiais ficam protegidos.</p>'+things.map(k=>'<div class="row line"><b>'+names[k]+'</b><div class="row">'+btn('put:'+k,'Guardar ('+(game.p.bag[k]||0)+')','','mini')+btn('take:'+k,'Retirar ('+(t.bag[k]||0)+')','','mini')+'</div></div>').join(''));
 }
-function refresh(){const pos=$('panel').scrollTop;({grimoire:()=>Grimoire.book(game.rune),villager:()=>Grimoire.villager(),bag,craft:()=>book(false),trade,chest,build:()=>book(true)})[section]?.();$('panel').scrollTop=pos}
+function refresh(){const pos=$('panel').scrollTop,grid=document.querySelector?.('.workgrid')?.scrollTop||0;({grimoire:()=>Grimoire.book(game.rune),villager:()=>Grimoire.villager(),bag,craft:()=>book(false),trade,chest,build:()=>book(true)})[section]?.();$('panel').scrollTop=pos;const tiles=document.querySelector?.('.workgrid');if(tiles)tiles.scrollTop=grid}
 
-function join(){
- modal('join','Entrar com amigo','<p>Seu amigo precisa construir o Tear e abrir uma sala. A visita usa equipamento emprestado. Volte pelo Tear para guardar sua coleta no seu último mundo.</p><label>Código de 8 caracteres<input id="code" placeholder="Ex. 5EA80D32" maxlength="8" autocomplete="off"></label>'+character()+'<p>Use convites com pessoas de confiança. A conexão direta entre amigos pode revelar o endereço IP aos participantes.</p>'+btn('connect','Atravessar','gate','primary action'));
+function join(code=""){
+ modal('join','Entrar com amigo','<p>Peça o código ao anfitrião. Na sala privada, sua mochila e seu progresso ficam neste mundo. Para continuar, entre pelo mesmo navegador com os cookies ativos, mesmo se o código mudar.</p><label>Código de 8 caracteres<input id="code" value="'+esc(code)+'" placeholder="Ex. 5EA80D32" maxlength="8" autocomplete="off"></label><label>Senha da sala, se houver<input type="password" id="roomPass" maxlength="48" autocomplete="off"></label>'+character()+'<p>Use convites com pessoas de confiança. A conexão direta entre amigos pode revelar o endereço IP aos participantes.</p>'+btn('connect','Atravessar','gate','primary action'));
 }
 function portal(){
  if(link?.host){
-  modal('portal','Sua passagem','<p>Envie o código a um amigo. A sala tem dois lugares. '+(link.public?'Fendas abertas para invasores.':'Apenas amigos com o código.')+'</p><div class="row"><span class="code">'+link.code+'</span>'+btn('copy','Copiar')+'</div><p>'+(link.connected&&!link.raid?'Amigo conectado.':'Mantenha o jogo em primeiro plano.')+'</p><div class="stack">'+btn('back','Voltar ao mundo','play','primary')+btn('stop','Fechar a sala','exit')+'</div>');
- }else modal('portal','Tear dos mapas','<p>A linha de luz que costurava os mapas ainda vibra. Você pode receber uma pessoa por vez enquanto joga.</p><div class="stack">'+btn('host','Criar convite privado','users','primary')+btn('public','Hospedar com invasões','gate')+btn('raid','Invadir uma fenda aleatória','sword')+'</div><p>Convites usam conexão direta quando disponível. Compartilhe o código só com amigos de confiança. A conexão direta pode revelar seu IP ao amigo.</p><p>Com invasões, desconhecidos podem entrar de surpresa, lutar e levar até 3 madeiras do baú em 4 minutos. As construções ficam protegidas. Use E no Tear para extrair.</p>');
+  modal('portal','Sua sala','<p>'+link.count+' / '+link.capacity+' jogadores · '+(link.public?'Invasões abertas':game.s.friendly?'Fogo amigo ligado':'Aliados protegidos')+'</p><p>'+(link.public?'Fendas abertas para invasores.':'Sala privada. O progresso do grupo fica salvo neste mundo. Entre pelo mesmo navegador para recuperar sua mochila.')+'</p><div class="row"><span class="code">'+link.code+'</span>'+btn('copy','Copiar código')+'</div>'+(link.public?'':'<label>Convidar por ID de perfil</label><div class="row"><input id="inviteId" maxlength="12" placeholder="ID do amigo">'+btn('invite','Convidar','users')+'</div><small>O amigo recebe o convite em Meu perfil. Envie a senha separadamente.</small>')+'<p>'+(link.connected&&!link.raid?'Amigo conectado.':'Mantenha o jogo em primeiro plano.')+'</p><div class="stack">'+btn('back','Voltar ao mundo','play','primary')+btn('stop','Fechar a sala','exit')+'</div>');
+ }else modal('portal','Tear dos mapas','<p>A linha de luz que costurava os mapas ainda vibra. Crie uma sala para até quatro pessoas ou abra uma fenda para invasões.</p><div class="stack">'+btn('room','Criar convite privado','users','primary')+btn('public','Hospedar com invasões','gate')+btn('raid','Invadir uma fenda aleatória','sword')+'</div><p>Convites usam conexão direta quando disponível. Compartilhe o código só com amigos de confiança. A conexão direta pode revelar seu IP ao amigo.</p><p>Com invasões, desconhecidos podem entrar de surpresa, lutar e levar até 3 madeiras do baú em 4 minutos. As construções ficam protegidas. Use E no Tear para extrair.</p>');
 }
 let awaySlot='';
 function finish(loot=0,reason='Visita encerrada.',reward=null){
@@ -204,7 +244,7 @@ function finish(loot=0,reason='Visita encerrada.',reward=null){
  if(!old)return;
  const hosting=old.host;link=null;old.close();
  if(hosting){
-  if(section==='portal')back();note(reason);return;
+  if(section==='portal'||section==='wait')back();note(reason);return;
  }
  if(game?.away)game=null;
  let restore=awaySlot;awaySlot='';
@@ -228,17 +268,18 @@ function finish(loot=0,reason='Visita encerrada.',reward=null){
 }
 async function network(mode){
  if(link)return;
+ const password=$('roomPass')?.value||'',seats=Number($('seats')?.value)||2,friendly=!!$('friendly')?.checked;
  const host=['host','public'].includes(mode),raid=mode==='raid',code=$('code')?.value.trim().toUpperCase();
  if(!host&&!raid&&!/^[A-F0-9]{8}$/.test(code))return note('Digite o código de 8 caracteres.');
  if(location.protocol==='file:')return note('Para jogar online, abra o endereço do jogo no Render.');
  if(game)save();
  if(!host){identity();awaySlot=game?slot:'';game=null;slot='';$('hud').hidden=true}
  modal('wait','Seguindo a luz…','<p>Procurando a outra ponta do Tear.</p>'+btn('back','Cancelar'));
- const session=link=Link({game:()=>game,volume:()=>min(1,opt.volume*1.6),clean,save,note,finish,start:m=>{
+ const session=link=Party({game:()=>game,volume:()=>min(1,opt.volume*1.6),clean,save,note,finish,start:m=>{
   let s=World.fresh(m.seed,clean(m.title));s.base=m.map.base;s.cut=m.map.cut;s.p=m.p;s.protectedAreas=m.map.protectedAreas||[];s.avoid=m.map.avoid||[];s.shelters=m.map.shelters||[];return init(s,true);
  }});
  try{
-  await session.open(host,{code,name:opt.name,color:opt.color,public:mode==='public',raid});
+  await session.open(host,{code,password,seats,friendly,style:opt.style,name:opt.name,color:opt.color,public:mode==='public',raid});
   if(link!==session)return;
   if(host)portal();
   else setTimeout(()=>{if(link===session&&!session.connected)finish(0,'Sem resposta do anfitrião. Tente novamente.')},18000);
@@ -272,7 +313,7 @@ function cmd(op,k,extra={}){
  else if(op==='grapple'||op==='store'||op==='use'&&n&&build.includes(n.k))Motion.begin(m,'hand');
  perform();
 }
-function aim(){return game?.sim.target(game.p,game.mobs,game.other)}
+function aim(){return game?.sim.target(game.p,game.mobs,game.other,game.company)}
 function use(){
  if(game.part){place();return}
  const {p,sim}=game;
@@ -314,14 +355,16 @@ function action(id){
  let [op,k]=id.split(':');
  if(op!=='sound')audio.wake(opt.volume);
  if(op!=='back')audio.play('tap');
+ if(op==='cloud'&&!k)pageBefore=section;
+ if(op==='cloud'||op==='restoreCloud')return Cloud.handle(op,k);
  if(['guide','options','portal'].includes(op))pageBefore=section;
  switch(op){
   case 'back':back();break;
   case 'quit':if(game.away)finish(0,'Você deixou a visita.');else home();break;
   case 'new':newWorld();break;
-  case 'start':{
+  case 'together':case 'start':{
    identity();slot='world'+Date.now();let seed=clamp(floor(Number($('seed').value)||1),1,2147483647);
-   init(World.fresh(seed,clean($('title').value),opt.name,opt.color));save();note('Procure um galho e uma pedra solta.','return');break}
+   init(World.fresh(seed,clean($('title').value),opt.name,opt.color));save();if(op==='together')network('host');else note('Procure um galho e uma pedra solta.','return');break}
   case 'continue':load(slots[0].slot);break;
   case 'slots':modal('slots','Meus mundos','<div class="stack">'+slots.map((s,i)=>btn('load:'+i,esc(s.title)+' &nbsp; · Dia '+s.day+' · '+s.xp+' XP','home')).join('')+'</div><small>Os mundos são salvos neste navegador.</small><label>Restaurar cópia (.json)<input id="restore" type="file" accept=".json"></label>');break;
   case 'load':load(slots[+k].slot);break;
@@ -329,6 +372,19 @@ function action(id){
   case 'backup':{
    save();let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(read(slot,game.s))],{type:'application/json'}));a.download='Avesso-'+game.s.seed+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),3000);break}
   case 'join':join();break;
+  case 'room':configureRoom();break;
+  case 'accept':join(k);break;
+  case 'profile':profile();break;
+  case 'closet':draft=[...(opt.style||[0,0,0]),opt.color];spin=-.25;closet();break;
+  case 'look':draft[Number(k[0])]=Number(k[1]);closet();break;
+  case 'spin':spin+=k==='right'?Math.PI/4:-Math.PI/4;portrait();break;
+  case 'dress':opt.style=draft.slice(0,3);opt.color=draft[3];write('options',opt);back();note('Visual salvo. Use V para ver seu personagem.');break;
+  case 'copyId':navigator.clipboard?.writeText(k).then(()=>note('ID copiado.')).catch(()=>note('Selecione o ID para copiar.'));break;
+  case 'invite':{
+   const id=$('inviteId').value.trim().toUpperCase();
+   if(!/^[0-9A-F]{12}$/.test(id))return note('Informe as 12 letras e números do ID.');
+   link.invite(id,opt.name).then(()=>note('Convite enviado para esse ID.')).catch(e=>note(e.message));break}
+
   case 'portal':portal();break;
   case 'connect':case 'host':case 'public':case 'raid':network(op);break;
   case 'stop':finish(0,'Sala fechada.');break;
@@ -336,7 +392,10 @@ function action(id){
   case 'options':options();break;
   case 'guide':guide();break;
   case 'turn':scene.turn();break;
-  case 'quality':for(const id of [...Ocean.ranges.map(row=>row[0]),'grass','rays','shadows','reflections'])delete opt[id];opt.quality=Number(k);opt.low=opt.quality===0;write('options',opt);options();break;
+  case 'reach':{
+   const [viewRange,creatureRange]=[[80,60],[116,96],[172,127],[264,198]][Number(k)];
+   Object.assign(opt,{viewRange,creatureRange});write('options',opt);options();break}
+  case 'quality':for(const id of [...Ocean.ranges.map(row=>row[0]),'grass','rays','shadows','reflections','scale'])delete opt[id];opt.quality=Number(k);opt.low=opt.quality===0;write('options',opt);options();break;
   case 'color':opt.color=Number(k);document.querySelectorAll('.swatch').forEach((b,i)=>b.classList.toggle('sel',i===opt.color));break;
   case 'sound':opt.volume=opt.volume?0:.52;audio.wake(opt.volume);write('options',opt);lobby();break;
   case 'craft':book(false);break;
@@ -345,6 +404,7 @@ function action(id){
   case 'temper':case 'bind':case 'inscribe':case 'learn':case 'selectSpell':cmd(op,k);break;
   case 'category':Catalog.catalog(k==='Construções','Todas',null,k);break;
   case 'wear':cmd('wear',k);break;
+  case 'packBoat':case 'helm':game.pan=0;cmd(op);back();break;
   case 'recall':cmd('recall');break;
   case 'pocket':Catalog.inventory(k);break;
   case 'recipe':Catalog.recipe(k);break;
@@ -371,12 +431,6 @@ function action(id){
   case 'put':case 'take':cmd('store',k,{take:op==='take'});break;
  }
 }
-document.addEventListener('focusin',e=>{if(e.target?.dataset?.model)Catalog.inspect(e.target.dataset.model)});
-document.addEventListener('pointerover',e=>{
- if(section!=='build'&&!(section==='craft'&&game.category==='Início'))return;
- const id=e.target.closest?.('[data-model]')?.dataset.model;
- if(id&&build.includes(id))Catalog.inspect(id);
-});
 document.addEventListener('click',e=>{let b=e.target.closest('[data-do]');if(b)action(b.dataset.do);else if(e.target===$('sheet'))back()});
 document.addEventListener('input',e=>{
  const t=e.target;
@@ -391,15 +445,19 @@ document.addEventListener('input',e=>{
  if(t.id==='third'){opt.third=t.checked;if(game)game.third=opt.third}
  write('options',opt);
 });
+function validSave(s){
+  if(!s?.p?.bag||!Array.isArray(s.p.seen)||!Array.isArray(s.p.home)||!s.base||!s.cut||!World.validSoil(s.soil)||!World.validAreas(s.avoid)||!World.validAreas(s.protectedAreas)||![s.p.x,s.p.y,s.p.z,s.seed,s.time,s.day].every(x=>Number.isFinite(x)&&abs(x)<1e10)||!tools.includes(s.p.tool))return false;
+  if(JSON.stringify(s).match(/[<>&]|__proto__/))return false;
+  s.title=clean(s.title);s.p.name=clean(s.p.name);
+  if(!Object.values(s.base).every(n=>build.includes(n.k)&&Number.isFinite(n.x)&&Number.isFinite(n.z)&&Number.isFinite(n.y)))return false;
+  return true;
+}
 document.addEventListener('change',async e=>{
  if(e.target.id!=='restore')return;
  try{
   const file=e.target.files[0];if(!file||file.size>3800000)throw Error();
   const s=JSON.parse(await file.text());
-  if(!s?.p?.bag||!Array.isArray(s.p.seen)||!Array.isArray(s.p.home)||!s.base||!s.cut||!World.validSoil(s.soil)||!World.validAreas(s.avoid)||!World.validAreas(s.protectedAreas)||![s.p.x,s.p.y,s.p.z,s.seed,s.time,s.day].every(x=>Number.isFinite(x)&&abs(x)<1e10)||!tools.includes(s.p.tool))throw Error();
-  if(JSON.stringify(s).match(/[<>&]|__proto__/))throw Error();
-  s.title=clean(s.title);s.p.name=clean(s.p.name);
-  if(!Object.values(s.base).every(n=>build.includes(n.k)&&Number.isFinite(n.x)&&Number.isFinite(n.z)&&Number.isFinite(n.y)))throw Error();
+  if(!validSave(s))throw Error();
   slot='world'+Date.now();init(s);save();note('Mundo restaurado.');
  }catch{note('Não foi possível ler a cópia de mundo.')}
 });
@@ -421,15 +479,20 @@ document.addEventListener('keydown',e=>{
  }
  if(e.ctrlKey||e.altKey||e.metaKey)return;
  const k=e.code;
- if(k==='Space')e.preventDefault();
+ if(k==='Space'){e.preventDefault();game.jumpPress=true}
  held[k]=true;
+ if(k==='KeyN'){stopDraw();game.pan=0;game.part='';game.preview=null;swing=false;cmd('helm');return}
+ if(game.p.boat?.on){
+  if(k==='KeyR'){game.pan=0;game.p.pitch=-.21}
+  if(!['KeyP','KeyV','KeyI','KeyM','KeyC','KeyT','KeyF'].includes(k))return;
+ }
  if(menuKeys[k])return menuKeys[k]();
  if(game.part&&/^Digit[0-9]$/.test(k))return Catalog.choose(build[(+k.slice(-1)+9)%10]);
  if(game.part&&k==='KeyJ')return Catalog.choose('window');
  if(/^Digit[1-9]$/.test(k)){const item=tools[+k.slice(-1)-1];if(item==='hand'||game.p.bag[item])equip(item);else note('Fabrique em C • '+names[item]);return}
  switch(k){
   case 'KeyP':pause();break;
-  case 'KeyT':if(!link?.connected)note('A voz fica disponível com dois jogadores.');else if(link.voice.on){link.voice.stop();note('Microfone desligado.')}else pause();break;
+  case 'KeyT':if(!link?.connected)note('Entre em uma sala com outras pessoas para usar a voz.');else if(link.voice.on){link.voice.stop();note('Microfone desligado.')}else pause();break;
   case 'KeyH':if(!game.part)cmd('grapple');break;
   case 'KeyZ':if(!game.part&&game.p.tool==='staff'){
    const list=['energy',...game.p.slots];
@@ -477,6 +540,7 @@ view.addEventListener('mousedown',e=>{
  audio.wake(opt.volume);drag=true;
  if(e.button===2){stopDraw();if(game.p.swim&&!game.part)cmd('ward');game.part='';game.preview=null;drag=swing=false;return}
  if(!document.pointerLockElement&&view.requestPointerLock)lock();
+ if(game.p.boat?.on)return;
  if(game.p.pinned){swing=false;cmd('struggle');return}
  if(game.part)place();
  else if(game.p.swim){
@@ -496,7 +560,9 @@ document.addEventListener('mousemove',e=>{
  const p=game.p,m=opt.sens*.001;
  game.motion.sway=clamp(game.motion.sway+(e.movementX||0)*m*.25,-.073,.073);
  game.motion.nod=clamp(game.motion.nod+(e.movementY||0)*m*.23,-.056,.056);
- p.yaw+=clamp(e.movementX||0,-270,270)*m;p.pitch=clamp(p.pitch-(e.movementY||0)*m,-1.47,1.47);
+ if(p.boat?.on)game.pan=(game.pan||0)+clamp(e.movementX||0,-270,270)*m;
+ else p.yaw+=clamp(e.movementX||0,-270,270)*m;
+ p.pitch=clamp(p.pitch-(e.movementY||0)*m,-1.47,1.47);
 });
 document.addEventListener('pointerlockchange',()=>{
  if(!document.pointerLockElement&&game&&!section&&document.hasFocus())pause();
@@ -509,7 +575,7 @@ function objective(g){
  let p=g.p,b=p.bag,has=k=>g.sim.by(p,k,Infinity);
  if(p.raid)return ['Fenda • '+max(0,Math.ceil((link.end-Date.now())/1000))+' s','Madeira saqueada '+(p.loot||0)+'/3. Volte pelo Tear antes que feche.'];
  if(g.track)return Expedition.compass(g);
- if(g.away)return ['Em cooperação','Explore com seu amigo. Use E no Tear para voltar com sua coleta.'];
+ if(g.away)return ['Em cooperação',link?.coop?'Sua mochila fica neste mundo. Saia por P e volte pelo mesmo navegador.':'Explore com seu amigo. Use E no Tear para voltar com sua coleta.'];
  if(!b.axe&&!b.wood)return ['Primeiros passos','Recolha um galho com E ou derrube uma árvore.'];
  if(!b.axe&&!b.stone)return ['Pedra solta','Pegue uma pedra cinza com E.'];
  if(!b.axe)return ['Primeiro machado','Abra C e fabrique o machado.'];
@@ -541,13 +607,26 @@ function hud(g){
  let bearing=((round(p.yaw*4/PI)%8)+8)%8;
  const home=atan2(p.home[0]-p.x,p.z-p.home[1]);
  set('direction',dir[bearing]+' &nbsp; · &nbsp; X '+round(p.x)+' &nbsp; Z '+round(p.z)+'<br><small>⌂ '+round(hypot(p.home[0]-p.x,p.home[1]-p.z))+' m &nbsp; '+dir[(round(home*4/PI)+8)%8]+'</small>');
+ if(p.boat?.on){
+  const boat=p.boat;$('hud').dataset.mode='sail';
+  $('spellHUD').hidden=true;
+  set('prompt',boat.blocked?'Banco de areia ou obstáculo • Dê ré ou gire o leme':'');
+  set('info','<strong>Andorinha</strong><br>Profundidade · '+Math.round(-g.w.height(p.x,p.z))+' m');
+  set('quick','<div class="seaBelt">'+icon('wave')+' '+(boat.speed*1.944).toFixed(1)+' nós &nbsp; · &nbsp; Leme '+round(boat.rudder*44)+'°</div>');
+  set('tips','W / S · Avançar / ré &nbsp; A / D · Leme<br>Espaço · Frear &nbsp; R · Centralizar<br>V · Câmera &nbsp; N · Desembarcar');return
+ }
  let t=p.swim&&!g.part?null:aim(),hint='';
  if(!World.food(p)||p.tool!=='hand'||g.part)g.snack=false;
  const active=g.snack?World.food(p):p.tool;
  Grimoire.hud(g);
  $('hud').dataset.mode=g.part?'build':'play';
- if(g.part&&g.preview)hint='<strong class="'+(g.preview.why?'missing':'ready')+'">'+names[g.part]+'</strong> &nbsp; · &nbsp; '+(g.preview.why||g.preview.tip||'Clique para colocar')+
- '<br><small>'+Object.entries(recipes[g.part]).map(([k,n])=>names[k]+' '+(p.bag[k]||0)+'/'+n).join(' &nbsp; · &nbsp; ')+'</small>';
+ if(g.part&&g.preview){
+  const {why,tip}=g.preview,needs=Object.entries(recipes[g.part]);
+  const available=Math.min(...needs.map(([k,n])=>floor((p.bag[k]||0)/n)));
+  hint='<div class="planTitle"><strong>'+names[g.part]+'</strong><b>'+available+' ×</b></div>'+
+   '<div class="'+(why?'missing':'ready')+'">'+(why||tip||'Clique para colocar')+'</div><div class="stock">'+
+   needs.map(([k,n])=>'<span class="'+((p.bag[k]||0)<n?'missing':'')+'">'+icon(k)+names[k]+' <b>'+(p.bag[k]||0)+' / '+n+'</b></span>').join('')+'</div>';
+ }
  else if(g.snack)hint='<kbd>Clique</kbd> Comer '+names[active].toLowerCase();
  else if(t?.k==='ground'){
   const correct=t.kind==='soft'?p.tool==='shovel':t.kind==='hard'&&['pick','hammer'].includes(p.tool);
@@ -559,8 +638,8 @@ function hud(g){
   hint=t?.k==='mob'?Arcana.beasts[t.type??5].name+' · '+Math.ceil(t.hp)+' PV':'';
  }
  else if(t){
-  const object=t.k==='animal'?names[t.kind]+' · '+Math.ceil(t.hp)+' PV':t.k==='mob'?Arcana.beasts[t.type??5].name+' · '+Math.ceil(t.hp)+' PV':t===g.other?esc(t.name)+' • '+round(t.hp)+' PV':t.form==='palm'?'Coqueiro':t.form==='grove'?'Cedro do bosque':t.form==='snow'?'Pinheiro nevado':t.k==='tree'?['Árvore','Ipê','Pinheiro','Cacto','Salgueiro'][t.b]:names[t.k];
-  let label=t.k==='animal'?'Clique • Caçar':['smith','sage'].includes(t.k)?'E • Conversar':t===g.other||t.k==='mob'?'Clique':t.k==='chest'&&p.raid?'E • Saquear':t.k==='gate'&&g.away?'E • Voltar':t.k==='shop'?'E • Trocar':World.doors.includes(t.k)?t.open?'E • Fechar':'E • Abrir':t.k==='window'?'X • Retirar janela':[...World.walls,'floor',...World.roofs,'bridge','lamp'].includes(t.k)?'X • Desmontar':'E';
+  const object=t.k==='animal'?names[t.kind]+' · '+Math.ceil(t.hp)+' PV':t.k==='mob'?Arcana.beasts[t.type??5].name+' · '+Math.ceil(t.hp)+' PV':(t===g.other||g.sim.members.includes(t)||g.company?.includes(t))?esc(t.name)+' • '+round(t.hp)+' PV':t.form==='palm'?'Coqueiro':t.form==='grove'?'Cedro do bosque':t.form==='snow'?'Pinheiro nevado':t.k==='tree'?['Árvore','Ipê','Pinheiro','Cacto','Salgueiro'][t.b]:names[t.k];
+  let label=t.k==='animal'?'Clique • Caçar':['smith','sage'].includes(t.k)?'E • Conversar':t===g.other||g.sim.members.includes(t)||g.company?.includes(t)||t.k==='mob'?'Clique':t.k==='chest'&&p.raid?'E • Saquear':t.k==='gate'&&g.away?'E • Voltar':t.k==='shop'?'E • Trocar':World.doors.includes(t.k)?t.open?'E • Fechar':'E • Abrir':t.k==='window'?'X • Retirar janela':[...World.walls,'floor',...World.roofs,'bridge','lamp'].includes(t.k)?'X • Desmontar':'E';
   hint='<kbd>'+label+'</kbd> &nbsp; '+object;
  }else if(!document.pointerLockElement)hint='Clique para controlar a câmera';
  if(p.swim&&!g.part&&!p.pinned)return Expedition.dive(g);
@@ -629,7 +708,7 @@ function loop(ms){
  paused=ms;
  if(game){
   const g=game,p=g.p;
-  const input={f:(+!!held.KeyW)-(+!!held.KeyS),a:(+!!held.KeyD)-(+!!held.KeyA),run:!!(held.ShiftLeft||held.ShiftRight),jump:!!held.Space,down:!!held.KeyQ,channel:!!(!p.swim&&swing&&!section&&!g.part&&['staff','bow'].includes(p.tool)),yaw:p.yaw,pitch:p.pitch};
+  const input={f:(+!!held.KeyW)-(+!!held.KeyS),a:(+!!held.KeyD)-(+!!held.KeyA),run:!!(held.ShiftLeft||held.ShiftRight),jump:!!(held.Space||g.jumpPress),down:!!held.KeyQ,channel:!!(!p.swim&&swing&&!section&&!g.part&&['staff','bow'].includes(p.tool)),yaw:p.yaw,pitch:p.pitch};
   if(!section||link){
    if(drawing&&(!p.swim||p.pilot||g.part))stopDraw();
    if(p.swim){
@@ -642,7 +721,7 @@ function loop(ms){
     let d=min(.025,left);
     if(!g.away){g.sim.tick(d,input,link?.input()||{});g.mobs=g.sim.mobs}
     else{
-     g.sim.move(p,input,d);p.cd=max(0,p.cd-d);g.s.time+=d;
+     link.predict(g,input,d);p.cd=max(0,p.cd-d);World.advanceTime(g.s,d);
      // Apenas os relógios de animação avançam entre pacotes. O anfitrião resolve o impacto.
      g.sim.sea.poseTick(p,d);
      if(g.other){
@@ -652,6 +731,7 @@ function loop(ms){
      }
     }
    }
+   g.jumpPress=false;
    if((p.casts||0)!==g.lastCast){
     if(g.lastCast!==undefined&&!g.motion.cycle)Motion.begin(g.motion,p.spell==='dart'?'dart':'staff');
     g.lastCast=p.casts||0;
@@ -694,7 +774,7 @@ function loop(ms){
  requestAnimationFrame(loop);
 }
 try{
- lobby();scene=Scene(view);requestAnimationFrame(loop);
+ Cloud.init();lobby();scene=Scene(view);requestAnimationFrame(loop);
 }catch(e){
  modal('error','Gráficos 3D indisponíveis','<p>'+esc(e.message)+'</p><p>Abra em um PC com WebGL e aceleração gráfica ativos.</p>');
 }

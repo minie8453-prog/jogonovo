@@ -352,16 +352,17 @@ const Art=(()=>{
  }
  const coats=[0x187d80,0xc64731,0x845498,0x305097,0xda8427];
  const ink=0x211a2a,brass=0xf7b555,gilt=0xffdf87,boot=0x432936,hide=0x77402e,saddle=0xac6236,face=0xffb881,berry=0xe44731;
- function head(g,npc){
-  const hair=npc?0xe5e1cb:0x482533,lock=npc?0xffefd1:0x67313a;
+ function head(g,npc,kind=0,hat=0){
+  const hair=npc?0xe5e1cb:[0x482533,0xb54b21,0x251a28,0xb0bdc2][kind];
+  const lock=npc?0xffefd1:tint(hair,1.37),skin=[face,0xffcba4,0x975139,0xc97c50][kind];
   // Menton, pomos, testa, têmporas.
-  g.shape([[-.224,0,0,0,-.043],[-.198,.117,.117,0,-.049,0xd17c59],
-   [-.151,.184,.181,0,-.03,0xf89b67],[-.059,.241,.224,0,-.01,0xffad77],
-   [.035,.249,.226,0,0],[.133,.239,.214],[.187,.185,.16],[.21,0,0]],face,16,7,.82);
-  g.ball(0,-.045,-.238,.042,.03,.033,0xf59765,7,10,5);
+  g.shape([[-.224,0,0,0,-.043],[-.198,.117,.117,0,-.049,tint(skin,.78)],
+   [-.151,.184,.181,0,-.03,tint(skin,.89)],[-.059,.241,.224,0,-.01,tint(skin,.95)],
+   [.035,.249,.226,0,0],[.133,.239,.214],[.187,.185,.16],[.21,0,0]],skin,16,7,.82);
+  g.ball(0,-.045,-.238,.042,.03,.033,tint(skin,.9),7,10,5);
   for(let j of [-1,1]){
-   g.ball(.24*j,-.022,.003,.053,.077,.055,0xee9166);
-   g.ball(.254*j,-.02,-.035,.025,.045,.022,0xbe5e43);
+   g.ball(.24*j,-.022,.003,.053,.077,.055,tint(skin,.88));
+   g.ball(.254*j,-.02,-.035,.025,.045,.022,tint(skin,.68));
    if(j===-1){g.ball(.258*j,-.085,-.006,.024,.029,.024,gilt,9)}
    for(let l=0;l<3;l++){
     const u=.121+.026*l;
@@ -370,7 +371,7 @@ const Art=(()=>{
    g.thread([[j*.058,.086,-.231],[j*.104,.107,-.228],[j*.166,.093,-.197]],[.012,.018,.007],hair);
   }
   g.thread([[-.073,-.105,-.213],[-.035,-.121,-.218],[.034,-.119,-.22],[.081,-.098,-.216]],[.006,.01,.009,.004],0x843e3a,5);
-  if(npc){
+  if(npc||kind===3){
    g.ball(0,-.177,-.11,.221,.165,.17,hair);
    for(let j of [-1,1])g.thread([[.01*j,-.081,-.26],[.087*j,-.092,-.259],[.194*j,-.067,-.21]],[.036,.042,.005],0xfff2da,7);
   }
@@ -388,6 +389,28 @@ const Art=(()=>{
   for(let j=0;j<7;j++){
    let f=j*.073-.215;
    g.thread([[f,.222,.053],[f-.014,.303+.04*sin(j*7),.018],[f+.073,.379+.052*sin(j*2),.086]],[.088,.064,.006],j%3?hair:lock);
+  }
+  if(kind===1)for(let j of [-1,1]){
+   for(let n=0;n<5;n++)g.ball(j*(.245+.012*sin(n*3)),-.09-n*.059,.055-n*.029,.075-.004*n,.071,.066,n%2?lock:hair);
+   g.ball(j*.247,-.352,-.084,.055,.026,.055,brass,9);
+  }
+  if(kind===2)for(let i=0;i<16;i++){
+   const a=i*PI/8;
+   g.ball(sin(a)*.247,.133+.04*sin(3*a),cos(a)*.212,.092,.099,.091,i%3?hair:lock,7,7,5);
+  }
+  if(hat===-1)return;
+  if(hat===1){
+   g.shape([[.148,.31,.307],[.117,.52,.488],[.14,.523,.49],[.204,.336,.33],[.223,.327,.32,0,0,boot],[.287,.31,.305,0,0,hide],[.445,.244,.228],[.466,0,0]],0xe2ac55,24,7);
+   g.disc(-.11,.256,-.296,.032,.03,brass);return;
+  }
+  if(hat===2){
+   g.shape([[.131,.29,.302],[.159,.326,.318],[.23,.328,.317],[.254,.312,.303,0,0,gilt],[.335,.343,.34,0,-.025,0xf7e9c4],[.447,.235,.223,0,.017,0xfff7da],[.457,0,0]],0x1c304b,20,7);
+   g.ball(0,.153,-.248,.277,.025,.189,0x1c304b);
+   g.disc(0,.214,-.321,.044,.04,brass);return;
+  }
+  if(hat===3){
+   g.shape([[.131,.29,.301],[.167,.508,.456],[.2,.463,.438],[.222,.343,.336],[.301,.316,.321,0,0,0x38888d],[.324,.307,.305,0,0,brass],[.57,.174,.185,-.022,.01],[.754,.069,.079,.095,.022],[.685,0,0,.246,.03]],0x303265,18,7);
+   g.gem(0,.263,-.331,.043,.068,.033,0x73fbd9);g.ball(.242,.683,.03,.045,.047,.044,gilt);return;
   }
   // Tira de couro e óculos de latão com lentes esmaltadas.
   g.shape([[.153,.292,.283],[.181,.302,.296],[.239,.277,.273]],0x66322b,18,7);
@@ -417,10 +440,27 @@ const Art=(()=>{
    });
   }
  }
- function body(g,c){
+ function body(g,c,coat){
   const lining=tint(c,.65);
   g.shape([[.53,0,0],[.55,.255,.188],[.611,.266,.19,0,0,lining],[.64,.263,.185,0,0,brass],
    [.744,.203,.153],[.904,.225,.178],[1.101,.279,.168],[1.201,.184,.132],[1.22,0,0]],c,12,7,.82);
+  if(coat===1){
+   for(let j=0;j<4;j++){
+    const h=.803+j*.078,r=.225+.017*j;
+    g.shape([[h,r,.184],[h+.038,r+.009,.184]],0xffefd5,14,7,.82);
+   }
+   g.shape([[.387,.326,.241],[.423,.327,.242,0,0,brass],[.677,.253,.184]],c,14,7);
+  }
+  if(coat===2){
+   g.shape([[.94,.414,.255],[.983,.406,.264,0,0,brass],[1.113,.386,.244],[1.232,.18,.156]],tint(c,.73),16,7);
+   g.gem(0,1.059,-.255,.047,.075,.035,gilt);
+  }
+  if(coat===3){
+   for(let n=0;n<4;n++){
+    const h=.806+n*.086,r=.246+.017*n;
+    g.shape([[h,r,.198],[h+.055,r+.003,.203,0,0,n%2?0x485764:0x5e7279],[h+.076,r-.002,.193,0,0,brass]],boot,12,7,.7);
+   }
+  }
   // Ceinture, túnica, bolsos e costuras.
   g.shape([[.682,.253,.19],[.704,.243,.192,0,0,saddle],[.778,.243,.19,0,0,boot],[.789,.232,.177,0,0,saddle]],hide,12,7,.84);
   g.plate(0,.735,-.195,.116,.086,.027,brass,9);
@@ -466,6 +506,8 @@ const Art=(()=>{
  }
  function hero(g,col,step=0,swing=0,tool='hand',npc=false,pose={}){
   const outfit=pose.outfit||{};
+  const [kind,coat,hat]=[0,1,2].map(i=>[1,2,3].includes(pose.style?.[i])?pose.style[i]:0);
+  const cover=outfit.head?-1:hat;
   const gear=k=>{if(k)(typeof module!=='undefined'?require('./marine'):Marine).gear(g,k)};
   const c=coats[col]||coats[0],t=pose.time||0,air=pose.air||0,swim=pose.swim||0,stride=pose.stride??abs(step);
   const breath=.011*sin(2.83*t),turn=pose.turn||0,lift=pose.lift||0;
@@ -486,7 +528,7 @@ const Art=(()=>{
    });
   }
   g.joint([0,hip,0],-.13*step+.32*turn,lean,-.045*step,()=>{
-   g.joint([0,-.658,0],0,0,0,()=>g.piece('coat'+col,m=>body(m,c)));
+   g.joint([0,-.658,0],0,0,0,()=>g.piece('coat'+col+':'+coat,m=>body(m,c,coat)));
    if(outfit.body)g.joint([0,.244,-.021],0,0,0,()=>gear('mail'));
    if(outfit.tank)g.joint([0,.264,.242],0,0,0,()=>gear(outfit.tank));
    const flutter=sin(t*4.2)*.037;
@@ -497,7 +539,7 @@ const Art=(()=>{
     for(let i=0;i<3;i++)g.quad(top[i],edges[i],edges[i+1],top[i+1],j?0xff7544:berry,7);
    }
    g.joint([0,.766+breath*.46,-.014],.105*sin(t*.89)+.086*step-.24*turn,(pose.diving?.93:0)+.042*sin(1.5*t)+.046-.09*lift,-.06+.023*cos(t),()=>{
-    g.piece('face'+npc,m=>head(m,npc));
+    g.piece('face'+npc+':'+kind+':'+cover,m=>head(m,npc,kind,cover));
     if(outfit.head)g.joint([0,.134,-.029],0,0,0,()=>gear(outfit.head),1.13);
     const blink=1-.954*max(0,1-abs(t%3.76-1.8)/.112);
     g.joint([0,0,0],0,0,0,()=>{

@@ -4,17 +4,19 @@ const Ocean=(()=>{
  const size=816,cap=t=>min(1,max(0,t)),ease=t=>(t=cap(t),t*t*(3-2*t));
  // Alcances em metros, compartilhados pelo menu, pela câmera e pela simulação local.
  const ranges=[
-  ['viewRange','Horizonte',44,240,76,[66,112,168,216]],
+  ['viewRange','Horizonte',44,288,76,[100,136,168,232]],
   ['detailRange','Objetos detalhados',24,112,44,[36,56,78,98]],
   ['treeRange','Copas completas',10,70,18,[15,26,42,58]],
-  ['creatureRange','Fauna e monstros',30,168,42,[38,68,102,140]],
-  ['reefRange','Recifes e algas',22,132,36,[32,56,80,108]]
+  ['creatureRange','Fauna e monstros',30,208,42,[78,94,102,164]],
+  ['reefRange','Recifes e algas',22,132,36,[32,56,80,108]],
+  ['meshRange','Criaturas detalhadas',10,90,16,[16,25,38,55]],
+  ['grassRange','Grama detalhada',4,40,8,[6,18,24,28]]
  ];
  function graphics(opt,soft=false){
   const quality=soft||opt.low?0:[0,1,2,3].includes(opt.quality)?opt.quality:1;
   const g={quality};
   for(const [id,,lo,hi,compat,levels] of ranges){
-   const parent=id==='treeRange'?g.detailRange:g.viewRange;
+   const parent=id==='treeRange'?g.detailRange:id==='meshRange'?g.creatureRange:g.viewRange;
    g[id]=min(parent||hi,soft?compat:hi,max(lo,+opt[id]||levels[quality]));
   }
   return g;
@@ -42,6 +44,7 @@ const Ocean=(()=>{
   headlamp:['Lanterna de mergulho','Cabeça • L liga ou desliga. Usa luz de cristal.',{glass:2,copper:2,fiber:2}],
   cell:['Bateria de cobre','Uma célula alimenta o submarino por quatro minutos. Troque com K.',{copper:2,clay:1,glass:1}],
   pod:['Submarino Náutilo','J embarca e desembarca. Com carga, mantém o ar e os faróis. Inclui uma bateria.',{steel:3,bronze:2,glass:3,cell:1}],
+  cutter:['Veleiro Andorinha','N na superfície coloca o barco na água. W avança, S dá ré, A e D giram o leme. Espaço freia. N ancora e desembarca.',{wood:16,sail:2,bronze:2,fiber:4}],
   helm:['Elmo de ferro','Cabeça • Absorve 12% do dano. Ocupa o espaço da lanterna.',{steel:1,fiber:2}],
   mail:['Couraça de ferro','Peito • Absorve 23% do dano de ataques.',{steel:3,sail:1}],
   greaves:['Grevas de cobre','Pernas • Absorvem 10% do dano de ataques.',{bronze:2,fiber:3}],
@@ -51,7 +54,7 @@ const Ocean=(()=>{
  };
  const slots={helm:'head',headlamp:'head',mail:'body',greaves:'legs',boots:'feet',fins:'feet',jets:'feet',lung:'tank',scuba:'tank',rebreather:'tank'};
  const slotNames={head:'Cabeça',body:'Peito',legs:'Pernas',feet:'Pés',tank:'Respiração'};
- const wear=[...Object.keys(slots),'pod','trident','speargun','shellGuard'],diving=Object.keys(items).slice(0,11),armor=['helm','mail','greaves','boots'];
+ const wear=[...Object.keys(slots),'cutter','pod','trident','speargun','shellGuard'],diving=Object.keys(items).slice(0,11),armor=['helm','mail','greaves','boots'];
  const charge=240;
  const drawTime={trident:.72,speargun:1.12},recovery={trident:.57,speargun:1.22,sonar:1.03};
  function cancel(p){p.priming='';p.seaDraw=0}
@@ -322,6 +325,9 @@ const Ocean=(()=>{
   p.battery=p.bag.pod?max(0,min(charge,+p.battery||0)):0;
   p.pilot=!!(p.bag.pod&&p.pilot);
   if(!p.bag.pod||!p.moored||![p.moored.x,p.moored.y,p.moored.z].every(Number.isFinite))p.moored=null;
+  const b=p.boat;
+  if(!p.bag.cutter||!b||![b.x,b.z,b.yaw,b.speed,b.rudder].every(Number.isFinite)||p.pilot)p.boat=null;
+  else{b.speed=b.rudder=0;if(b.on){p.swim=p.dive=false;p.y=.64}}
   p.logs=Array.isArray(p.logs)?[...new Set(p.logs.filter(k=>Number.isInteger(k)&&species[k]))]:[];
  }
  function equip(p,k,auto=false){
@@ -380,7 +386,7 @@ const Ocean=(()=>{
   let resident=new WeakMap();
   const state=new Map();
   function injure(f,damage,stun=1.16){
-   const status={hp:f.hp-damage,hit:s.time,day:s.day,stun};
+   const status={hp:f.hp-damage,hit:(s.tide??s.time),day:s.day,stun};
    state.set(f.id,status);resident=new WeakMap();distant=new WeakMap();
    if(state.size>192)state.delete(state.keys().next().value);
    return status.hp;
@@ -388,7 +394,7 @@ const Ocean=(()=>{
   function sample(p,force=false,reach=31,visual=false){
    const list={fish:[],loot:[]};
    if(!visual&&!p.swim&&!p.pilot&&!p.dive)return list;
-   const frames=visual?distant:resident,prev=frames.get(p),t=s.time;
+   const frames=visual?distant:resident,prev=frames.get(p),t=(s.tide??s.time);
    if(!force&&prev&&prev.reach===reach&&abs(prev.t-t)<(visual?.046:.057)&&hypot(p.x-prev.x,p.z-prev.z,p.y-prev.y)<.55)return prev.list;
    const X=floor(p.x/8),Z=floor(p.z/8),depth=eye(p);
    const add=q=>{if((s.taken?.[q.id]||0)<=s.day&&dist(p,q)<28)list.loot.push(q)};
@@ -461,7 +467,7 @@ const Ocean=(()=>{
   function recent(p){
    const out=[];
    if(p.swim&&state.size)for(const f of sample(p).fish){
-    const h=state.get(f.id);if(h?.day===s.day&&s.time-h.hit<35)out.push([f.id,h.hp,h.hit,h.stun]);
+    const h=state.get(f.id);if(h?.day===s.day&&(s.tide??s.time)-h.hit<35)out.push([f.id,h.hp,h.hit,h.stun]);
    }
    return out;
   }
@@ -561,6 +567,58 @@ const Ocean=(()=>{
     say(p,'+1 '+W.names[v.kind]+' • +5 XP','harvest');
    }
   }
+  // O ponto de referência é o posto do timoneiro. A proa fica a 4,5 m.
+  function channel(x,z,yaw){
+   const dx=sin(yaw),dz=-cos(yaw);
+   for(const [d,l] of [[0,0],[-1.45,.82],[-1.45,-.82],[.45,1.12],[.45,-1.12],[2.6,1],[2.6,-1],[4.47,0]]){
+    const X=x+dx*d-dz*l,Z=z+dz*d+dx*l;
+    if(w.height(X,Z)>-.68||!w.wet(X,Z)||s.base['g'+W.key(round(X/3),round(Z/3))])return false;
+   }
+   return true;
+  }
+  function helm(p,pack){
+   if(!p.bag.cutter)return say(p,'Fabrique o veleiro em C • Viagem.');
+   if(p.dive||p.pilot||p.gripped||p.toss||p.gliding)return say(p,'Volte à superfície para usar o veleiro.');
+   let b=p.boat;
+   if(b?.on){
+    b.on=false;b.speed=b.rudder=0;
+    const x=b.x+cos(b.yaw)*1.76,z=b.z+sin(b.yaw)*1.76;
+    const wet=w.wet(x,z)&&w.height(x,z)<-.52;
+    if(w.height(x,z)>.4||s.base['g'+W.key(round(x/3),round(z/3))]){
+     b.on=true;return say(p,'Deixe o lado direito livre para desembarcar.');
+    }
+    Object.assign(p,{x,z,y:wet?-.94:w.height(x,z),swim:wet,vy:0,jumpHeld:false});
+    return say(p,'Veleiro ancorado. N para reassumir o leme.','hatch');
+   }
+   if(pack){p.boat=null;return say(p,'Veleiro recolhido.','hinges')}
+   if(b&&hypot(p.x-b.x,p.z-b.z)>5)return say(p,'Aproxime-se do veleiro ou recolha em I • Equipamento.');
+   if(!b){
+    if(!p.swim&&(!w.wet(p.x,p.z)||p.y>0))return say(p,'Entre no mar e olhe para águas abertas.');
+    for(let d=0;d<=4;d+=.5){
+     const x=p.x+d*sin(p.yaw),z=p.z-d*cos(p.yaw);
+     if(!w.wet(x,z))break;
+     if(channel(x,z,p.yaw)){b={x,z,yaw:p.yaw};break}
+    }
+   }
+   if(!b||!channel(b.x,b.z,b.yaw))return say(p,'Água rasa ou caminho bloqueado. Nade mais para o largo.');
+   cancel(p);p.boat={...b,on:true,speed:0,rudder:0};
+   Object.assign(p,{x:b.x,z:b.z,y:.64,yaw:b.yaw,pitch:-.21,swim:false,dive:false,hook:null,vy:0,pull:0,charge:0,moving:false});
+   say(p,'Andorinha  •  W acelera, A e D giram o leme.','hinges');
+  }
+  function sail(p,i,dt){
+   const b=p.boat,turn=W.clamp(+i.a||0,-1,1),push=W.clamp(+i.f||0,-1,1);
+   b.rudder+=(turn-b.rudder)*(1-Math.exp(-6*dt));
+   const speed=push>0?12.6*push:3.65*push;
+   b.speed+=(i.jump?-b.speed:speed-b.speed)*(1-Math.exp(-(i.jump?6.2:push?1.07:.53)*dt));
+   if(abs(b.speed)<.04&&!push)b.speed=0;
+   const yaw=b.yaw+b.rudder*dt*(.57+min(.38,abs(b.speed)*.063))*(b.speed<-.18?-1:1);
+   if(abs(b.rudder)>.001&&channel(b.x,b.z,yaw))b.yaw=yaw;
+   const x=b.x+sin(b.yaw)*dt*b.speed,z=b.z-cos(b.yaw)*dt*b.speed;
+   b.blocked=false;
+   if(b.speed&&!channel(x,z,b.yaw)){b.speed=0;b.blocked=true}
+   else{b.x=x;b.z=z}
+   p.x=b.x;p.z=b.z;p.y=.64;p.vy=0;p.yaw=b.yaw;p.moving=false;p.energy=min(100,p.energy+dt*6);
+  }
   function move(p,i,dt){
    if(!p.swim&&!p.pilot&&p.y>-.41)return false;
    const bed=w.height(p.x,p.z);
@@ -601,8 +659,8 @@ const Ocean=(()=>{
   const available=p=>['trident','speargun'].filter(k=>p.bag[k]);
   function weapon(p){return p.pilot?'sonar':p.bag[p.marineTool]&&available(p).includes(p.marineTool)?p.marineTool:available(p)[0]}
   function foes(p){
-   const rival=players().find(v=>v!==p&&v.swim&&(p.raid||v.raid));
-   const target=rival?[{x:rival.x,y:eye(rival)-.22,z:rival.z,scale:1.24,rival}]:[];
+   const rivals=players().filter(v=>v!==p&&v.swim&&(s.friendly||p.raid||v.raid));
+   const target=rivals.map(rival=>({x:rival.x,y:eye(rival)-.22,z:rival.z,scale:1.24,rival}));
    return [...target,...life.sample(p).fish,...mobs.filter(m=>m.type===11||m.type===15).map(m=>({x:m.x,y:m.y+.41,z:m.z,scale:1.5,m}))];
   }
   function strike(p,f,damage){
@@ -612,7 +670,7 @@ const Ocean=(()=>{
    const hit=life.injure(f,damage);
    const dead=hit<=0,lifeTime=dead?1.61:.69;
    effects.push({x:f.x,y:f.y,z:f.z,k:'wound',r:min(1.38,.51+.32*f.scale),t:lifeTime,life:lifeTime,
-    dead,body:dead?{x:f.x,y:f.y,z:f.z,kind:f.kind,yaw:f.yaw,scale:f.scale,phase:f.phase}:null,clock:s.time});
+    dead,body:dead?{x:f.x,y:f.y,z:f.z,kind:f.kind,yaw:f.yaw,scale:f.scale,phase:f.phase}:null,clock:(s.tide??s.time)});
    if(hit>0){say(p,species[f.kind][0]+' • '+hit+' PV','wetHit');return}
    s.taken[f.id]=s.day+2;
    if(!p.raid){
@@ -663,7 +721,7 @@ const Ocean=(()=>{
    p.salvo=(p.salvo||0)+1;
    const dx=sin(p.yaw)*cos(p.pitch),dy=sin(p.pitch),dz=-cos(p.yaw)*cos(p.pitch);
    if(k==='speargun'){
-    shots.push({x:p.x,y:eye(p),z:p.z,dx,dy,dz,guest:p!==s.p,life:19+power*11,power});
+    shots.push({x:p.x,y:eye(p),z:p.z,dx,dy,dz,guest:p!==s.p,seat:p.seat||0,life:19+power*11,power});
     say(p,'','harpoon');return;
    }
    if(p.pilot){p.battery-=3;tide(p,'sonar',10)}
@@ -677,7 +735,7 @@ const Ocean=(()=>{
   function advance(dt,guest){
    for(let n=effects.length-1;n>=0;n--)if((effects[n].t-=dt)<=0)effects.splice(n,1);
    for(let n=shots.length-1;n>=0;n--){
-    const q=shots[n],p=q.guest?guest:s.p;
+    const q=shots[n],p=q.seat?players().find(a=>a.seat===q.seat):q.guest?guest:s.p;
     if(!p||!p.swim){shots.splice(n,1);continue}
     const targets=foes(p);
     for(let rest=dt*(24+12*q.power);rest>0&&q.life>0;rest-=.13){
@@ -713,7 +771,7 @@ const Ocean=(()=>{
     hurt(p,v.kind===19?26:v.kind===12?17:11);p.immune=max(p.immune,1.88);break;
    }
   }
-  return {...life,focus,control,move,tick,poseTick,close,combat,advance,shots,effects,weapon};
+  return {...life,helm,sail,focus,control,move,tick,poseTick,close,combat,advance,shots,effects,weapon};
  }
  return {ranges,graphics,drawTime,recovery,size,items,slots,slotNames,wear,diving,armor,climates,labels,species,map,capacity,charge,lit,powered,worn,defense,ready,equip,create};
 })();

@@ -106,7 +106,7 @@ function Soft3D(canvas,transparent=false){
       if(mode===1||mode===4||mode===13){
        const wave=sin(j*.61+time*1.612+sin(x*.038+time)*2.76)+cos(x*.107+j*.643+time*.78);
        const col=r0+(ra*a+rb*b)/d,edge=col+wave*.031;
-       if(edge<.045||abs(edge-.162)<.012&&wave>.1)pixels[idx]=waterFoam;
+       if(!below&&(edge<.044||col<1.52&&sin(edge*6.8+time*1.69+sin(x*.023))>.933+.035*col&&wave>.08))pixels[idx]=waterFoam;
        else{
         const L=min(1,max(0,1-col*.28)),sx=(x-hw)/fx,sy=(hh-j)/fy,unit=1/sqrt(1+sx*sx+sy*sy);
         const rise=(sy*uy+vy)*unit,tilt=min(1,abs(rise+wave*.034));
@@ -116,9 +116,11 @@ function Soft3D(canvas,transparent=false){
          const window=max(0,min(1,(tilt-.636)*13)),sun=(.27+.73*day)*(1-.8*dim)*(1-.87*min(1,cavern));
          pixels[idx]=pack((.052+.19*window+shine)*sun,(.317+.41*window+shine)*sun,(.404+.49*window+shine)*sun);
         }else{
-         const fresnel=.065+.81*(1-tilt)**3,clear=.63*L*(1-fresnel),bed=pixels[idx];
+         const near=max(0,min(1,(15-1/(d*unit))/13)),off=max(0,min(1,(1/d-6)/33));
+         const fresnel=(.045+.33*(1-tilt)**3)*(1-.37*off),clear=.61*L*near*(1-fresnel),bed=pixels[idx];
          const l=strength*(1-fresnel)*(1-clear),m=fresnel*(1-clear),q=clear/255;
-         pixels[idx]=pack((.034+.093*L+shine)*l+hr*m+(bed&255)*q,(.25+.39*L+shine)*l+hg*m+(bed>>8&255)*q,(.36+.23*L+shine)*l+hb*m+(bed>>16&255)*q);
+         const shoal=L*(1-.81*off),blue=max(0,min(1,(col-3)/13)),glint=shine*.43;
+         pixels[idx]=pack((.021+.087*shoal+glint)*l+hr*m*.72+(bed&255)*q,(.365+.31*shoal-.22*blue-.085*off+glint)*l+hg*m*.83+(bed>>8&255)*q,(.47+.15*shoal-.13*blue-.04*off+glint)*l+hb*m*.91+(bed>>16&255)*q);
         }
        }
       }else if(mode===8){
@@ -251,7 +253,7 @@ function Soft3D(canvas,transparent=false){
   batch(actors);
   // Versão econômica dos feixes. A profundidade já rasterizada recorta os raios.
   if(!transparent&&!lobby&&sunZ>.55&&rain<.93){
-   const warm=e.phase??day,scale=(1-rain)*(.56+.44*day)*.138;
+   const warm=e.phase??day,scale=(1-rain)*(.56+.44*day)*.058;
    for(let y=0;y<height;y+=2)for(let x=0;x<width;x+=2){
     let dx=sunX-x,dy=sunY-y,d2=(dx*dx+dy*dy)/(fy*fy);
     if(d2>1.21||depth[y*width+x]>.46)continue;

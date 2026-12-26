@@ -32,7 +32,7 @@ const Expedition=(()=>{
   const route=w.ocean.route(p.x,p.z);
   game.targets.push(...route);
   return '<div class="journey seaChart"><div class="eyebrow">Travessias &nbsp; / &nbsp; '+p.logs.length+' de '+Ocean.species.length+' espécies</div><h3>Diário de bordo</h3>'+
-   '<p>Comece em C · Mergulho. Vista as peças em I · Vestir. Entre na água e segure Q para descer ou Espaço para subir. Nade na direção da mira. E registra animais e coleta materiais. J embarca e desembarca. K troca a bateria. L controla a lanterna.</p>'+
+   '<p>Fabrique o veleiro em C · Viagem e pressione N na superfície. Para mergulhar, comece em C · Mergulho. Vista as peças em I · Vestir. Entre na água e segure Q para descer ou Espaço para subir. Nade na direção da mira. E registra animais e coleta materiais. J embarca e desembarca. K troca a bateria. L controla a lanterna.</p>'+
    '<p>Use R ou a roda para alternar entre a lança e o arpão. Clique e solte para atacar. Segure para carregar a lança (0,72 s) ou o arpão (1,12 s). Solte para ganhar alcance e dano. O botão direito afasta predadores e consome 30 de fôlego. A concha de choque amplia a proteção. No Náutilo, o sonar gasta 3 s de bateria por tiro e a defesa gasta 6 s.</p>'+
    route.map(q=>{
     const active=game.track?.kind===q.kind&&q.x===game.track.x&&q.z===game.track.z;
@@ -60,6 +60,7 @@ const Expedition=(()=>{
   }else if(sea.close(p))hint='<kbd>J</kbd> Embarcar no Náutilo';
   if(p.pilot&&p.battery<1)hint='Sem energia &nbsp; · &nbsp; K trocar bateria &nbsp; · &nbsp; J sair';
   if(!Ocean.powered(p)&&p.dive&&p.air<=12)hint='<strong class="missing">Pouco ar • Segure Espaço para subir</strong>';
+  if(!hint&&!p.dive&&p.bag.cutter)hint='<kbd>N</kbd> Assumir o leme';
   if(p.priming&&(p.air>12||!p.dive))hint='<div class="drawMeter '+(p.seaDraw>=1?'ready':'')+'"><i style="width:'+Math.round(p.seaDraw*100)+'%"></i></div>'+hint;
   set('prompt',hint);
   const cooldown=p.ward>0?'Protegido':p.wardCD>0?Math.ceil(p.wardCD)+' s':p.energy<30&&!p.pilot?'Sem fôlego':p.pilot&&p.battery<6?'Sem carga':'Pronta';
@@ -99,14 +100,16 @@ const Expedition=(()=>{
  function settings(){
   const ranges=[
    ...Ocean.ranges.map(([id,label,lo,hi,soft,levels])=>[id,label,lo,scene?.soft?soft:hi,levels]),
+   ['scale','Resolução interna',55,100,[87,96,100,100]],
    ['rainVolume','Volume da chuva',0,100,[55,55,55,55]]
   ];
   const sliders=ranges.map(([id,label,lo,hi,defaults])=>{
-   const unit=id==='rainVolume'?'%':' m',v=clamp(opt[id]??defaults[scene?.soft?0:opt.quality],lo,hi);
+   const unit=['rainVolume','scale'].includes(id)?'%':' m',v=clamp(opt[id]??defaults[scene?.soft?0:opt.quality],lo,hi);
    return '<label><span>'+label+'<output>'+v+unit+'</output></span><input data-setting="'+id+'" data-unit="'+unit+'" type="range" min="'+lo+'" max="'+hi+'" value="'+v+'"></label>';
   }).join('');
   const bits=[['grass','Grama'],['shadows','Sombras'],['rays','Feixes de luz'],['reflections','Reflexos na água']];
-  return '<div class="tuning">'+sliders+'</div><small>As copas respeitam o alcance dos objetos, e todos respeitam o horizonte. Distâncias maiores exigem mais da placa de vídeo.</small><div class="switches">'+bits.map(([key,v])=>{
+  const reach=scene?.soft?'':'<fieldset class="quality"><legend>Distância de visão</legend><div>'+['Curta','Longa','Ampla','Máxima'].map((n,i)=>btn('reach:'+i,n)).join('')+'</div><p>Os atalhos ajustam o horizonte e as criaturas sem aumentar o detalhe de perto.</p></fieldset>';
+  return reach+'<div class="tuning">'+sliders+'</div><small>As copas respeitam o alcance dos objetos, e todos respeitam o horizonte. Distâncias maiores exigem mais da placa de vídeo.</small><div class="switches">'+bits.map(([key,v])=>{
    const off=key!=='grass'&&(opt.low||scene?.soft);
    return '<label>'+v+' <input data-setting="'+key+'" type="checkbox" '+(off?'disabled':opt[key]!==false?'checked':'')+'></label>';
   }).join('')+'</div>';

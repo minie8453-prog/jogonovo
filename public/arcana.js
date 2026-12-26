@@ -145,8 +145,7 @@ const Arcana=(()=>{
     if(k==='well'){m.pull=2;m.cx=q.x;m.cz=q.z}
     if(spec.damage)hit(p,m,spec.damage,k);
    }
-   const other=p===s.p?players()[1]:s.p;
-   if(players()[1]?.raid&&other&&near({...other,h:1.8})){
+   for(const other of players())if((s.friendly||p.raid||other.raid)&&p!==other&&near({...other,h:1.8})){
     if(k==='mend')other.slow=3;
     else hurt(other,spec.damage);
    }
@@ -155,7 +154,7 @@ const Arcana=(()=>{
    if(p.tool!=='bow'||!p.bag.bow||!p.bag.arrow||!p.pull||p.swim||p.cd>0||p.gripped)return;
    const f=cos(p.pitch),u=p.pull,quick=p.bowStyle==='reedBow',deep=p.bowStyle==='tideBow';
    shots.push({x:p.x,y:p.y+1.55,z:p.z,vx:sin(p.yaw)*f,vy:sin(p.pitch),vz:-cos(p.yaw)*f,
-    k:'arrow',guest:p!==s.p,life:deep?60:42,speed:deep?23+u*23:16+u*18,damage:round(quick?14+27*u:deep?25+59*u:18+36*u)});
+    k:'arrow',guest:p!==s.p,seat:p.seat||0,life:deep?60:42,speed:deep?23+u*23:16+u*18,damage:round(quick?14+27*u:deep?25+59*u:18+36*u)});
    p.released=u;p.pull=0;p.bag.arrow--;p.cd=quick?.23:deep?.59:.39;p.releases=(p.releases||0)+1;
    say(p,'','loose');
   }
@@ -172,7 +171,7 @@ const Arcana=(()=>{
    if(p.castCD>1e-6||p.cool[k]>1e-6||p.latch||p.cd>.001)return;
    if(k==='dart'){
     const f=cos(p.pitch);
-    shots.push({x:p.x,y:p.y+1.55,z:p.z,vx:sin(p.yaw)*f,vy:sin(p.pitch),vz:-cos(p.yaw)*f,k,guest:p!==s.p,life:26});
+    shots.push({x:p.x,y:p.y+1.55,z:p.z,vx:sin(p.yaw)*f,vy:sin(p.pitch),vz:-cos(p.yaw)*f,k,guest:p!==s.p,seat:p.seat||0,life:26});
     p.castCD=spec.cd;p.cool[k]=spec.cd;p.cd=.12;p.casts=(p.casts||0)+1;
     say(p,'','cast-dart');return;
    }
@@ -195,7 +194,7 @@ const Arcana=(()=>{
    if(spec.radius)return zone(p,k,aimArea(p));
    if(k==='gale'){
     burst({...p,y:p.y+1},k,.55,8);
-    for(const m of [...mobs,...(players()[1]?.raid?players().filter(a=>a!==p):[])]){
+    for(const m of [...mobs,...((s.friendly||players()[1]?.raid)?players().filter(a=>a!==p):[])]){
      const d=W.distance(p,m)||.01,dx=(m.x-p.x)/d,dz=(m.z-p.z)/d;
      if(d>8||dx*sin(p.yaw)-dz*cos(p.yaw)<.73||!clearPath({...p,y:p.y+1.5},{...m,y:m.y+.68}))continue;
      if(m.k!=='mob'){hurt(m,spec.damage);continue}
@@ -204,7 +203,7 @@ const Arcana=(()=>{
     return;
    }
    const f=cos(p.pitch);
-   shots.push({x:p.x,y:p.y+1.55,z:p.z,vx:sin(p.yaw)*f,vy:sin(p.pitch),vz:-cos(p.yaw)*f,k,guest:p!==s.p,life:k==='ice'?22:34});
+   shots.push({x:p.x,y:p.y+1.55,z:p.z,vx:sin(p.yaw)*f,vy:sin(p.pitch),vz:-cos(p.yaw)*f,k,guest:p!==s.p,seat:p.seat||0,life:k==='ice'?22:34});
   }
   function cover(q){
    const cave=world.regions.cavern(q.x,q.z);
@@ -251,7 +250,7 @@ const Arcana=(()=>{
     hit(p,m,dmg,k);
    }
    if(k==='ember'){
-    const victim=players()[1]?.raid?players().filter(a=>a!==p):[];
+    const victim=(s.friendly||players()[1]?.raid)?players().filter(a=>a!==p):[];
     for(const a of [...mobs,...victim]){
      const Y=a.y+min(.98,(a.h||1.8)*.55);
      if(m===a||hypot(q.x-a.x,q.y-Y,q.z-a.z)>2.8||!clearPath(q,{...a,y:Y}))continue;
@@ -263,7 +262,7 @@ const Arcana=(()=>{
    for(const a of bursts)a.t-=dt;
    bursts=bursts.filter(a=>a.t>0);
    for(const q of shots){
-    const [owner,visitor]=players(),p=q.guest?visitor:owner;
+    const [owner,visitor]=players(),p=q.seat?players().find(a=>a.seat===q.seat):q.guest?visitor:owner;
     if(!p){q.life=0;continue}
     const seen=tagged.get(q)||new Set();tagged.set(q,seen);
     for(let rest=dt*(q.speed||(q.enemy?9:q.k==='ember'?18:q.k==='dart'?31:24));rest>0&&q.life>0;rest-=.12){
@@ -296,8 +295,7 @@ const Arcana=(()=>{
        if(!ice){q.life=0;break}
       }else if(ice&&d<1.15)m.chill=max(m.chill||0,2);
      }
-     const r=q.guest?owner:visitor;
-     if(q.life>0&&visitor?.raid&&r&&!seen.has(r)&&W.distance(q,r)<.5&&q.y>=r.y&&q.y<r.y+1.94){
+     for(const r of players())if(q.life>0&&(s.friendly||visitor?.raid)&&r!==p&&!seen.has(r)&&W.distance(q,r)<.5&&q.y>=r.y&&q.y<r.y+1.94){
       seen.add(r);hurt(r,q.damage??spells[q.k].damage);if(ice)r.slow=3;
       if(q.k==='ember')impact(q,p,null);else burst(q,q.k);
       if(!ice)q.life=0;
@@ -323,11 +321,11 @@ const Arcana=(()=>{
    const p=party[floor(Math.random()*party.length)];
    if(!night&&hypot(p.x,p.z)<26)return;
    for(let j=0;j<9;j++){
-    const angle=Math.random()*2*PI,L=32+Math.random()*21,x=p.x+L*sin(angle),z=p.z+L*cos(angle);
+    const angle=Math.random()*2*PI,L=36+Math.random()*47,x=p.x+L*sin(angle),z=p.z+L*cos(angle);
     // Não materializar um novo grupo à frente de nenhum dos dois viajantes.
     if(party.some(a=>{
      const d=hypot(x-a.x,z-a.z);
-     return d<29||d<48&&(x-a.x)*sin(a.yaw)-(z-a.z)*cos(a.yaw)>.32*d;
+     return d<29||d<62&&(x-a.x)*sin(a.yaw)-(z-a.z)*cos(a.yaw)>.32*d;
     }))continue;
     const region=world.regions.zone(x,z);
     if(region?.k||world.land.precinct(x,z,23)||world.wet(x,z)||by({x,z},'fire',6))continue;
@@ -366,7 +364,7 @@ const Arcana=(()=>{
    if(m.type===7){m.dx=dx;m.dz=dz;m.rush=.49;m.dove=true;return}
    if(m.type===8){burst(m,'quake',.65,3.4);say(p,'','quake')}
    if(d>(b.range||1.45)||abs(p.y-m.y)>2.5||p.immune>0||!clearPath({...m,y:m.y+1},{...p,y:p.y+1}))return;
-   if(m.type===10&&!p.swim&&!p.gripped&&!p.pinned&&p.y-m.y<.48&&d<1.65&&Math.random()<.47){
+   if(m.type===10&&!p.swim&&!p.boat?.on&&!p.gripped&&!p.pinned&&p.y-m.y<.48&&d<1.65&&Math.random()<.47){
     p.pinned=6;p.hook=null;p.pull=0;p.charge=0;
     m.pin=players().indexOf(p);m.biting=0;m.tap=0;m.biteTime=.4;
     p.yaw=Math.atan2(m.x-p.x,p.z-m.z);p.pitch=.14;
@@ -436,9 +434,9 @@ const Arcana=(()=>{
    spawnPack(dt,night,party);
    for(const m of [...mobs]){
     const b=beasts[m.type]||beasts[5],bat=m.type===7,mage=m.type===9;
-    const p=party.length===2&&W.distance(party[1],m)<W.distance(party[0],m)?party[1]:party[0];
+    const p=party.reduce((a,b)=>W.distance(a,m)<W.distance(b,m)?a:b);
     const d=W.distance(m,p)||.01;
-    if(d>(m.den?46:116)||!night&&m.type===5){drop(m);mobs.splice(mobs.indexOf(m),1);continue}
+    if(d>(m.den?46:204)||!night&&m.type===5){drop(m);mobs.splice(mobs.indexOf(m),1);continue}
     const frost=cold.get(m);
     if(frost){
      frost.time+=dt;
@@ -518,7 +516,7 @@ const Arcana=(()=>{
      if(!m.rush)m.dove=false;
      if(m.dove&&W.distance(m,p)<1.48&&!safe&&abs(m.y-p.y)<2.08&&p.immune<=0&&!p.gripped&&clearPath({...m,y:m.y+.35},{...p,y:p.y+1.2})){
       m.dove=false;m.rush=0;
-      const grab=Math.random()<.32&&!p.swim&&!p.toss;
+      const grab=Math.random()<.32&&!p.boat?.on&&!p.swim&&!p.toss;
       hurt(p,b.hit);p.immune=max(p.immune,1.4);
       if(grab&&!p.pinned&&!p.failed&&p.immune<3){
        m.carry=party.indexOf(p);m.lift=0;p.gripped=true;

@@ -90,7 +90,7 @@ const Wildlife=(()=>{
     m.flinch=max(0,(m.flinch||0)-dt);
     const a=state.get(m),bird=m.kind==='hen';
     a.time+=dt;a.turn-=dt;
-    const p=party.length===2&&W.distance(m,party[1])<W.distance(m,party[0])?party[1]:party[0];
+    const p=party.reduce((a,b)=>W.distance(a,m)<W.distance(b,m)?a:b);
     const alarm=W.distance(p,m)<(m.kind==='deer'?5.4:bird?1.92:2.48)&&abs(p.y-m.y)<2.65;
     if(alarm){
      a.angle=atan2(p.x-m.x,m.z-p.z);a.pace=bird?1.99:m.kind==='deer'?4.32:2.43;a.turn=.65;

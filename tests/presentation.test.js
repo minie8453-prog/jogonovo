@@ -190,3 +190,17 @@ test('Mergulho, slots de roupa, rotas do oceano e barra de combate usam os contr
  key('KeyJ');run('hud(game)');assert.match(el('quick').innerHTML,/Sonar/);assert.match(el('vitals').innerHTML,/∞/);
  key('KeyJ');assert.ok(run('game.p.moored&&!game.p.pilot'));
 });
+test('O ateliê salva o visual, e passar o mouse preserva a receita fixada',()=>{
+ const {run,events,el}=browser();
+ run("home();action('closet');action('look:02');action('look:11');action('look:23');action('look:34');action('dress');action('continue')");
+ assert.equal(run('game.p.style.join()'),'2,1,3');assert.equal(run('game.p.color'),4);
+ run("action('craft');action('category:Viagem');action('select:cutter')");
+ assert.equal(run('game.pick'),'cutter');
+ const target={closest:()=>({dataset:{model:'hook'}})};
+ events.pointerover?.({target});events.focusin?.({target});
+ assert.equal(run('game.pick'),'cutter');
+ assert.match(el('panel').innerHTML+el('spec').innerHTML,/class="recipeFoot"><button class="primary action" data-do="make:cutter"/);
+ run("action('options');scene.soft=false;action('quality:0');action('reach:2')");
+ assert.equal(run('Ocean.graphics(opt).creatureRange'),127);
+ assert.equal(run('Ocean.graphics(opt).grassRange'),6);
+});

@@ -22,7 +22,9 @@ void main(){
  if(mat==1.||mat==4.||mat==13.){
   float openSea=smoothstep(2.4,22.,color.r);
   float swell=.37*sin(P.x*.28+P.z*.17+time*1.43)+.18*sin(P.z*.59-P.x*.18+time*1.94);
-  P.y+=smoothstep(.0,.81,color.r)*(.044*sin(P.x*.72+time)*cos(P.z*.82+time)+swell*openSea*(1.+rain*.68));
+  float coast=smoothstep(.05,.49,color.r)*(1.-smoothstep(.59,2.6,color.r));
+  float roll=sin(color.r*6.8+time*1.69+.53*sin(P.x*.38+P.z*.49));
+  P.y+=coast*(.032+.061*roll)+smoothstep(.0,.81,color.r)*(.044*sin(P.x*.72+time)*cos(P.z*.82+time)+swell*openSea*(1.+rain*.68));
  }
  if(mat==22.){
   float flow=sin(P.y*.76+P.z*.6+time*1.16);
@@ -36,7 +38,12 @@ void main(){
  float d=dot(delta,look);
  gl_Position=pass==1.?vec4(S,1.):vec4(dot(delta,right)*focal.x,dot(delta,up)*focal.y,d*1.00031-.085,d);
 }`;
-const air=`float rand2(vec2 p){
+const air=`// Comprime só as altas luzes, preservando os tons médios.
+vec3 expose(vec3 c){
+ vec3 hot=max(vec3(0.),c-.745);
+ return c-hot+hot/(1.+hot*3.94);
+}
+float rand2(vec2 p){
  vec3 a=fract(p.xyx*.1031);a+=dot(a,a.yzx+33.33);return fract((a.x+a.y)*a.z);
 }
 // Integra a luz na névoa entre a câmera e o primeiro objeto. A copa das
@@ -60,7 +67,7 @@ vec3 scattering(vec3 dir,float ds){
   float mist=1.-smoothstep(1.,10.,v.y+dir.y*path*t);
   air+=open*(.32+.68*mist);
  }
- float scatter=(.017+.472*forward)*(1.-.79*rain)*min(1.13,path*.116)*air/shafts*(.64+.36*phase);
+ float scatter=(.012+.164*forward)*(1.-.79*rain)*min(1.13,path*.116)*air/shafts*(.64+.36*phase);
  return scatter*mix(vec3(.44,.68,1.),mix(vec3(1.,.901,.575),vec3(1.,.624,.251),dusk),phase);
 }
 `;
@@ -118,7 +125,7 @@ vec3 skyTint(vec3 dir){
  vec3 zen=mix(vec3(.022,.038,.124),vec3(.046,.394,.772),day);
  vec3 sky=mix(horizon,zen,smoothstep(.0,.96,sqrt(h)));
  vec2 uv=dir.xz/(.17+h)+eye.xz*.0014;
- float cloud=.64*fieldNoise(uv*2.4+time*.016)+.36*fieldNoise(uv*5.2+time*.024);
+ float cloud=.64*fieldNoise(uv*2.4+time*.004)+.36*fieldNoise(uv*5.2+time*.006);
  return mix(sky,vec3(.97,.91,.84)*(.27+.73*day),smoothstep(.54,.79,cloud)*.72);
 }
 vec3 surfaceView(vec3 dir,vec2 shift){
@@ -137,7 +144,7 @@ void main(){
   if(M>9.5&&M<11.5){
    vec3 U=normalize(cross(vec3(0.,1.,0.),sun)),V=cross(sun,U);
    vec2 canopy=vec2(dot(P,U),dot(P,V));
-   float holes=fieldNoise(canopy*1.19+vec2(.042,.013)*time);
+   float holes=fieldNoise(canopy*1.19+vec2(.012,.003)*time);
    if(holes*.77+fieldNoise(canopy*3.95)*.23>.658)discard;
   }
   float d=gl_FragCoord.z*255.;
@@ -160,10 +167,11 @@ void main(){
  if(dot(n,v)<0.)n=-n;
  float sh=1.;
  float material=floor(M+.5);
- if(lit>.5&&max(abs(S.x),abs(S.y))<.99&&material!=1.){
+ if(lit>.5&&max(abs(S.x),abs(S.y))<.99){
   vec2 a=S.xy*.5+.5,b=vec2(.00048,0.);
   sh=.25*(shadow(a-b-b.yx)+shadow(a-b+b.yx)+shadow(a+b-b.yx)+shadow(a+b+b.yx));
  }
+ sh=mix(sh,1.,smoothstep(.77,.99,max(abs(S.x),abs(S.y))));
  vec3 base=C;
  bool water=material==1.||material==4.||material==13.;
  float alpha=1.;
@@ -181,19 +189,47 @@ void main(){
   vec2 slope=vec2(dot(wn.xz,right.xz),dot(wn.xz,look.xz));
   vec2 ripple=slope*vec2(.061,.135)*(.94-.67*smoothstep(11.,85.,ds));
   vec3 mirror=surfaceView(ray,ripple+vec2(.0,.011*P.y));
-  base=mix(vec3(.104,.75,.63),vec3(.014,.398,.483),smoothstep(.21,6.4,depth+.18*w));
-  base=mix(base,vec3(.016,.153,.314),deep);
-  base=mix(base,mirror,clamp(f+.13+.083*deep,.0,.97));
-  float alignment=max(0.,dot(ray,sun));
-  shine=1.57*pow(alignment,566.)+.46*pow(alignment,86.)+.117*pow(alignment,9.);
-  float wave=depth+(w-.5)*.146+.041*shimmer+.041*sin(1.82*time+P.x*2.);
-  float edge=1.-smoothstep(.028,.111,wave);
-  float lace=(1.-smoothstep(.009,.032,abs(wave-.145)))*smoothstep(.23,.68,r);
-  float crest=sin(depth*9.7+time*2.57+1.6*w+P.x*.094);
-  float strand=smoothstep(.67,.98,crest+.34*r)*(1.-smoothstep(.16,1.52,depth));
-  float foam=max(max(edge*(.62+.37*r),lace),max(strand,.73*deep*smoothstep(.364,.619,P.y)*smoothstep(.35,.72,r)));
-  alpha=clamp(mix(.29+.66*f,.96,smoothstep(.05,8.,depth))+foam*.53+shine*.45,0.,1.);
-  base=mix(base,vec3(.882,.965,.917),foam);
+  // O céu refletido já traz iluminação. Não some de novo a luz do solo
+  // e os feixes da atmosfera, sobretudo perto do horizonte.
+  float offshore=smoothstep(6.,39.,ds);
+  float shelf=smoothstep(.2,5.8,depth+.15*(w-.5));
+  vec3 lagoon=mix(vec3(.108,.707,.632),vec3(.017,.407,.491),shelf);
+  vec3 sea=mix(lagoon,vec3(.018,.133,.285),smoothstep(3.,17.,depth));
+  sea=mix(sea,vec3(.017,.206,.346),offshore*(.67-.55*deep));
+  sea*=mix(vec3(.21,.315,.534),vec3(.97,1.,1.),day)*(1.-.27*rain)*(.75+.25*sh);
+  base=mix(sea,mirror*vec3(.72,.82,.91),(.046+.43*f)*(1.-.33*offshore));
+  float alignment=clamp(dot(ray,sun),0.,1.);
+  shine=(.85*pow(alignment,1024.)+.116*pow(alignment,138.))*(1.-rain*.89)*(.25+day*.75);
+  base+=vec3(1.,.9,.68)*shine;
+  // Duas séries seguem o relevo da praia. A frente se rompe em trechos
+  // e deixa uma faixa de bolhas no refluxo.
+  float foam=0.;
+  if(depth<2.6){
+   float run=fieldNoise(P.xz*.21+time*vec2(.042,-.031));
+   float swell=fieldNoise(P.zx*.39+time*vec2(.085,.04));
+   float sand=depth+.21*(run-.5)+.092*(w-.5)+.017*shimmer;
+   float swash=.071+.055*sin(time*1.48+run*4.)+.02*sin(time*2.32+P.z);
+   float edge=1.-smoothstep(.006,.063,abs(sand-swash));
+   float front=sand*6.8+time*1.69+run*3.5+.67*sin(.43*time+P.z*.27);
+   float breakA=smoothstep(.72,.987,sin(front)+.32*(r-.47))*smoothstep(.08,.64,swell);
+   float breakB=smoothstep(.8,.996,cos(sand*4.68+time*1.13-swell*3.2)+.29*(r-.4))*smoothstep(.3,.73,run);
+   float lace=smoothstep(.59,.83,.49*w+.51*r);
+   float undertow=.43*lace*(.62+.38*sin(front-1.18))+.26*(1.-smoothstep(.03,.23,sand))*r;
+   foam=max(edge*(.52+.46*r),max(breakA,.86*breakB)*(.45+.55*r)+undertow);
+   foam*=1.-smoothstep(.41,1.62+.76*run,depth);
+  }else if(deep>.0){
+   foam=deep*smoothstep(.29,.556,P.y)*smoothstep(.39,.76,r);
+  }
+  foam=clamp(foam*(1.-smoothstep(34.,88.,ds)),0.,1.);
+  base=mix(base,vec3(.82,.94,.914)*(.26+.74*day)*(.59+.41*sh),foam);
+  float clear=(.67-.45*f)*(1.-smoothstep(.04,4.45,depth))*(1.-smoothstep(2.,15.,ds));
+  alpha=1.-clear*(1.-foam)*(1.-shine);
+  if(diveInfo.x<=0.){
+   float haze=smoothstep(.38,1.,ds/dist);
+   vec3 mist=mix(vec3(.028,.089,.183),vec3(.095,.308,.454),day);
+   base=mix(base,mix(mist,horizon,.27+.32*rain),haze*.76);
+   gl_FragColor=vec4(expose(base),alpha);return;
+  }
   n=wn;
   if(diveInfo.x>0.){
    // Janela de Snell. No ângulo rasante a superfície reflete a água escura.
@@ -211,7 +247,7 @@ void main(){
   }
  }
  if(material!=2.){
-  float cover=fieldNoise(P.xz*.038+time*vec2(.015,.008));
+  float cover=fieldNoise(P.xz*.038+time*vec2(.0025,.0014));
   sh*=1.-.258*smoothstep(.46,.77,cover);
  }
  vec3 ambient=mix(vec3(.19,.258,.492),vec3(.531,.642,.764),day)*(.865+n.y*.119);
@@ -223,7 +259,7 @@ void main(){
   rgb+=vec3(.92,.65,.35)*edge*(.11+.17*day)+base*vec3(.093,.056,.032)*day;
   if(material==9.)rgb+=vec3(.93,.89,.79)*pow(max(0.,dot(n,normalize(view+sun))),23.)*.51;
  }
- if(water)rgb+=vec3(1.,.911,.726)*shine*(1.-rain*.86)*(.31+day*.69);
+
  if((material==8.||material==14.||material>=16.)&&ds<36.){
   vec2 uv=P.xz+P.y*vec2(.312,.402);
   if(material==14.&&abs(n.y)<.78)uv=vec2(abs(n.x)>abs(n.z)?P.z:P.x,P.y);
@@ -279,7 +315,7 @@ void main(){
  }
  float farFog=smoothstep(.49,1.,ds/dist);
  float low=1.-smoothstep(-2.,7.,P.y-center.y);
- float band=fieldNoise(P.xz*.051+vec2(.028,-.017)*time);
+ float band=fieldNoise(P.xz*.051+vec2(.005,-.003)*time);
  float mist=smoothstep(3.,min(51.,dist*.68),ds)*(.108+.16*rain+low*(.075+band*.189));
  float beam=pow(max(0.,dot(-v/max(ds,.01),sun)),5.)*(1.-rain);
  vec3 airColor=mix(veil,vec3(1.,.84,.55),beam*.59*day);
@@ -298,7 +334,7 @@ void main(){
   float fade=smoothstep(.06,1.1,bedDepth)*(1.-smoothstep(2.,32.,bedDepth))*(1.-smoothstep(24.,51.,ds));
   float incident=max(.0,dot(n,refracted))*(.24+.76*sh);
   vec3 causticLight=(base+.25)*vec3(.83,1.08,1.03)*sunlit*incident*fade;
-  rgb+=causticLight*(arcs.x*.52+arcs.y*.39);
+  rgb+=causticLight*(arcs.x*.52+arcs.y*.39)*(diveInfo.x>0.?1.:.26);
  }
  if(diveInfo.x>.0){
   float dim=smoothstep(3.,46.,diveInfo.x),cave=min(1.,diveInfo.z);
@@ -339,7 +375,7 @@ void main(){
  }else if(diveInfo.y>.0&&material!=2.){
   rgb+=base*smoothstep(.824,.998,dot(-v/ds,look))/(1.+ds*ds*.029);
  }
- gl_FragColor=vec4(rgb,alpha);
+ gl_FragColor=vec4(mix(rgb,expose(rgb),day),alpha);
 }`;
 const skyV=`attribute vec2 v;varying vec2 uv;void main(){uv=v;gl_Position=vec4(v,.99999,1.);}`;
 const skyF=`precision highp float;
@@ -383,7 +419,7 @@ void main(){
  float maria=noise(ray.xz*61.+ray.y*33.);
  vec3 disk=mix(vec3(.73,.855,1.)*(.78+.36*maria),vec3(1.,1.,.873),phase);
  col=mix(col,disk,disc);
- vec2 wind=vec2(-.012,.0043)*time;
+ vec2 wind=vec2(-.0035,.0012)*time;
  vec2 q=p*1.68+wind+eye.xz*.0024;
  float c=cloud(q)+rain*.208;
  float veil=smoothstep(.49,.79,noise(p*vec2(1.46,6.)+wind*1.62)+.17*noise(p*14.));
@@ -394,12 +430,12 @@ void main(){
   vec3 shadeColor=mix(vec3(.102,.138,.264),mix(vec3(.567,.719,.866),vec3(.568,.335,.539),dusk),day);
   vec3 bright=mix(vec3(.267,.316,.495),mix(vec3(1.,.994,.946),vec3(1.,.705,.536),dusk),day);
   vec3 vapor=mix(shadeColor,bright,clamp(.12+.79*litEdge+(.68-c)*.95,0.,1.));
-  vapor+=glow*(.64*pow(s,11.)+.15*dusk)*(1.-smoothstep(.516,.69,c))*(1.-rain);
+  vapor+=glow*(.225*pow(s,11.)+.15*dusk)*(1.-smoothstep(.516,.69,c))*(1.-rain);
   col=mix(col,vapor,alpha*(.905-.63*pow(s,511.)));
  }
  col=mix(col,vec3(.32,.413,.53)*(.4+.6*day),rain*.66);
  if(shafts>.5&&lit>.5&&s>.46)col+=scattering(ray,21.)*.39;
- gl_FragColor=vec4(col,1.);
+ gl_FragColor=vec4(mix(col,expose(col),day*(1.-disc)),1.);
 }
 `;
 function create(canvas){

@@ -339,7 +339,79 @@ const Marine=(()=>{
    g.log([0,0,1.702],[.495*cos(a),.495*sin(a),1.749],.041,.089,brass,7);
   }
  }
+ function cutter(g,b,t){
+  const turn=b.rudder||0,speed=b.speed||0;
+  g.piece('andorinha',m=>{
+   // Costelas assimétricas estreitam a proa e elevam a amurada.
+   const ribs=[[-4.6,.035,.53],[-4,.56,.31],[-3.1,1,.14],[-2,1.24,.03],[-.68,1.31,0],[.78,1.18,.076],[1.58,.93,.22]];
+   for(let i=1;i<ribs.length;i++){
+    function hull(n,k,y){const [z,w,h]=ribs[n];return [k*w,y+h*max(0,y),z]}
+    for(const side of sides){
+     const strip=[[0,-.55],[.57,-.38],[.87,.08],[.94,.28],[.98,.57],[1,.79],[1,.84],[.92,.84],[.92,.62]];
+     const cols=[navy,0x11565e,0x217471,0xe5b168,0x15545e,0xf0c78c,0x8b4730,0x5b3022];
+     for(let j=1;j<strip.length;j++){
+      const pt=(n,k)=>hull(n,side*strip[k][0],strip[k][1]);
+      m.quad(pt(i-1,j-1),pt(i,j-1),pt(i,j),pt(i-1,j),cols[j-1],j>6?12:7);
+     }
+     for(let j=0;j<5;j++){
+      const deck=(n,k)=>hull(n,side*.187*k,.64);
+      m.quad(deck(i-1,j),deck(i,j),deck(i,j+1),deck(i-1,j+1),[0xb87845,0xc58c55,0xa7653f][j%3],12);
+     }
+     const post=hull(i,side*.96,.84);
+     m.log(post,[post[0],post[1]+.21,post[2]],.043,.043,brass,6);
+     const rail=n=>hull(n,.96*side,1.04);
+     m.log(rail(i-1),rail(i),.026,.026,0xe0b873,5);
+    }
+   }
+   m.plate(0,.39,1.56,1.87,1.17,.14,navy);
+   m.log([0,.6,-2.17],[0,5.78,-2.17],.093,.045,0x683a23,10,12);
+   m.log([0,1.11,-4.32],[0,1.65,-5.25],.1,.041,0x985939,7);
+   m.log([0,5.49,-2.17],[0,1.64,-5.24],.016,.016,0xe8c69e);
+   for(const j of sides){
+    m.log([0,5.52,-2.17],[j*1.19,.97,-1.02],.014,.014,0xb49562,5);
+    m.log([j*1.86,2.64,-2.17],[j*1.09,.97,-.11],.015,.015,0xc69969);
+    m.plate(j*.79,.91,.87,.52,.37,.51,0x965630,12);
+    for(const a of sides)m.box(j*.79+.14*a,.91,.87,.046,.401,.54,brass);
+   }
+   for(const [y,r] of [[2.65,1.91],[5.32,1.62]])m.log([-r,y,-2.17],[r,y,-2.17],.045,.045,0x704126,9);
+   m.log([0,.58,-.74],[0,1.59,-.74],.128,.081,navy,10);
+   m.disc(0,1.56,-.667,.083,.241,brass);
+   for(const j of sides){
+    m.log([j*.84,.72,-2.99],[j*.84,1.24,-2.99],.048,.04,navy);
+    m.ball(j*.84,1.24,-2.99,.07,.119,.07,0xffbb56,2);
+   }
+  });
+  // Lona abaulada, costuras, duas faixas de cor e emblema central.
+  const cloth=(u,v)=>[(1.62+.29*v)*u,5.32-2.67*v-.103*(1-u*u),
+    -2.17-sin(v*PI)*(.45+.18*Math.min(1,abs(speed)/10))*(1-.42*u*u)+.043*sin(t*2+u*4+v)*v];
+  for(let j=0;j<10;j++)for(let i=-8;i<8;i++){
+   const v=j/10,u=i/8,pt=(x,y)=>cloth(u+x/8,v+y/10);
+   const edge=i===-8||i===7||j===9;
+   const mark=abs(i+.5)+abs(j-4.5)<3.2;
+   g.quad(pt(0,0),pt(1,0),pt(1,1),pt(0,1),edge||mark?0x157578:j===8?0xf29e41:i%2?0xffdfa3:0xf6d698,7);
+  }
+  g.tri([0,5.78,-2.17],[0,5.39,-2.17],[.23*sin(t*3),5.48, -1.13],0xe75229);
+  g.joint([0,1.56,-.545],0,0,-turn*.77,()=>{
+   const pt=(i,r)=>[r*cos(tau*i/24),r*sin(tau*i/24),0];
+   for(let i=0;i<24;i++){
+    g.log(pt(i,.315),pt(i+1,.315),.034,.034,i%3===1?brass:0x764225,7);
+    if(i%3===0)g.log([0,0,0],pt(i,.411),.024,.033,0x955330,7);
+   }
+   g.disc(0,0,0,.089,.084,brass,9);g.disc(0,0,.049,.054,.028,navy);
+   g.gem(0,0,.07,.033,.039,.021,cyan,9);
+  });
+  if(abs(speed)>1)for(const j of sides)for(let n=0;n<30;n++){
+   const u=(t*.94+n*.618)%1;
+   g.gem(j*(1.03+u*1.13+.13*sin(n*31)),.062+.12*sin(u*PI+n),-2.8+u*7,.06,.031,.26*(1-u),0xa0e6db,7,4);
+  }
+ }
+ function boatPose(g,b,t,draw){
+  g.place(b.x,0,b.z,b.yaw);
+  const w=.37*sin(b.x*.28+b.z*.17+t*1.43)+.18*sin(b.z*.59-b.x*.18+t*1.94);
+  g.joint([0,w*.47,0],0,.027*cos(t*1.37+b.z),.032*sin(t*1.71)+b.rudder*.041,draw);
+ }
  function gear(g,k,t=0,m=null){
+  if(k==='cutter')return cutter(g,{},t);
   if(k==='pod'){pod(g,t,true);return}
   if(k==='trident'||k==='speargun'){
    g.log([0,0,.34],[0,0,-.88],.051,.04,k==='trident'?0x8b5027:navy,9);
@@ -482,10 +554,14 @@ const Marine=(()=>{
     g.thread([start,middle,back(1.02)],[.007,.008,.007],brass,5);
    }
   }
+  for(const a of [p,...(game.away?[game.other,...(game.company||[])]:sim.members||[])]){
+   const b=a?.boat;
+   if(b&&hypot(b.x-p.x,b.z-p.z)<reach+21)boatPose(g,b,t,()=>cutter(g,b,t));
+  }
   for(const a of [p,game.other])if(a?.moored){
    const v=a.moored;g.place(v.x,v.y,v.z,v.yaw);pod(g,t,false);
   }
  }
- return {gear,garden,life,creature,pod,refuge};
+ return {gear,cutter,boatPose,garden,life,creature,pod,refuge};
 })();
 if(typeof module!=='undefined')module.exports=Marine;

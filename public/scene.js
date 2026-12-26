@@ -102,6 +102,60 @@ function Scene(canvas){
   }
   return true;
  }
+ // Quatro células por eixo no horizonte. As bordas mantêm os mesmos vértices
+ // de 2 m do terreno próximo para as duas malhas se encontrarem sem fendas.
+ function horizonMesh(w,cx,cz,s){
+  const g=region.reset(),water=waterMesh.reset(),cache=new Map();
+  let above=false;
+  function vertex(i,j){
+   const id=i*25+j;
+   if(!cache.has(id)){
+    const x=cx*SIZE+i,z=cz*SIZE+j,h=w.plane(x,z);
+    if(h>-.1)above=true;
+    cache.set(id,{p:[x,h,z],q:[x,w.natural(x,z),z]});
+   }
+   return cache.get(id);
+  }
+  for(let i=0;i<24;i+=6)for(let j=0;j<24;j+=6){
+   const mid=vertex(i+3,j+3),[x,h,z]=mid.p,b=w.biome(x,z);
+   const c=h<-.12?0x537878:h<.73?0xccb282:h>22||b===2&&h>10?0xc7d4ce:w.rocky(x,z)?0x78776e:palette[b];
+   const ring=[];
+   for(const [u,v,dx,dz,edge] of [[i,j,0,1,i===0],[i,j+6,1,0,j===18],[i+6,j+6,0,-1,i===18],[i+6,j,-1,0,j===0]]){
+    for(let k=0;k<6;k+=edge?2:6)ring.push(vertex(u+dx*k,v+dz*k));
+   }
+   for(let k=0;k<ring.length;k++){
+    const a=ring[k],d=ring[(k+1)%ring.length];
+    g.tri(mid.p,a.p,d.p,c,h<.73?19:16+b);
+    if(Math.min(mid.q[1],a.q[1],d.q[1])<.027)waterFace(water,[mid.q,a.q,d.q]);
+   }
+  }
+  for(const n of w.chunk(cx,cz)){
+   if(s.cut[n.id])continue;
+   if(n.k==='tree'){
+    const f=.83+n.r*.39,h=n.b===3?3:n.b===2?6:4.9;
+    g.place(n.x,n.y,n.z,0,f);
+    g.log([0,-.82,0],[0,h,0],.24,.115,0x503831,4);
+    if(n.b!==3)g.gem(0,h-.35,0,1.94,n.b===2?3.01:2.1,1.87,[0x507040,0x28513a,0x46706b,0x74734c,0x35604f][n.b],0,5);
+   }else if(n.k==='shop'||n.k==='cottage')Atlas.landmark(g,n,false);
+  }
+  const block=gpu.upload(g.a);block.above=above;
+  if(water.size)block.water=gpu.upload(water.a);
+  return block;
+ }
+ // Silhuetas para além do limite dos modelos articulados.
+ function silhouette(g,v,t,animal){
+  const fly=v.type===7||v.type===1,stone=v.type===8,biped=stone||v.type===6||v.type===9;
+  const h=animal?(v.kind==='hen'?.49:1.28):stone?2.56:biped?1.84:fly?1:v.type===10?1.12:.84;
+  const c=animal?(v.kind==='hen'?0xe0c7a4:0x805642):[0x8f6744,0xd6943f,0x708084,0x9a5035,0x457662,0x8d74bc,0x5f5265,0x392d47,0x5d5c63,0x683866,0x91583a,0xb9674d][v.type]||0x637275;
+  g.place(v.x,v.y,v.z,v.yaw||0,h);
+  g.gem(0,.48,0,biped?.278:.33,.338,biped?.193:.52,c,0,4);
+  g.gem(0,biped?.864:.69,biped?-.043:-.407,.18,.195,.216,tint(c,1.24),0,4);
+  for(let j of [-1,1]){
+   if(fly)g.tri([0,.49,.31],[0,.62,-.34],[j*1.32,.69+.36*sin(8*t),.13],c);
+   else g.log([j*.14,.31,0],[j*.166,0,.088*j],.107,.065,0x3d3235,4);
+  }
+  g.place();
+ }
  function terrain(w,cx,cz,s,detail,viewer,low,treeRange,reefLevel){
   const water=waterMesh.reset(),g=region.reset(),X=cx*SIZE,Z=cz*SIZE;
   const rockColor=new Map();
@@ -215,7 +269,7 @@ function Scene(canvas){
    if(Atlas.landmark(g,n,detail))continue;
    if(detail){
     const r=({shop:1.83,tree:1.68,bush:1.08,twig:.53,pebble:.489,crystal:.86})[n.k]||1.14;
-    if(!w.local(n.x,n.z)&&!w.fine(n.x,n.z)&&!w.depth(Math.round(n.x/2)*2,Math.round(n.z/2)*2))shade(g,n.x,n.z,r,w.height,groundColor);
+    if(!low&&!w.local(n.x,n.z)&&!w.fine(n.x,n.z)&&!w.depth(Math.round(n.x/2)*2,Math.round(n.z/2)*2))shade(g,n.x,n.z,r,w.height,groundColor);
     if(!Out.node(g,n,true))Art.node(g,n,n.k==='tree'&&distance(n,viewer)>treeRange?'mid':true);
    }else if(n.k==='tree'&&!Out.node(g,n,false))Art.node(g,n,false);
    else if(['ore','copperRock','rock','crystal','shop','shell'].includes(n.k)){
@@ -350,8 +404,8 @@ function Scene(canvas){
   }
   return gpu.upload(g.a);
  }
- function pasture(w,s,eye,yaw,quality,ratio,buffers){
-  const radius=[11,18,24,28][quality],X=floor(eye[0]/6),Z=floor(eye[2]/6),limit=Math.ceil(radius/6);
+ function pasture(w,s,eye,yaw,quality,ratio,buffers,radius){
+  const X=floor(eye[0]/6),Z=floor(eye[2]/6),limit=Math.ceil(radius/6);
   const tasks=[],forward=sin(yaw),north=-cos(yaw),fov=1.07*ratio/1.32;
   for(const [id,b] of grass)if(abs(b.i-X)>limit||abs(b.j-Z)>limit){gpu.dispose(b);grass.delete(id)}
   for(let i=X-limit;i<=X+limit;i++)for(let j=Z-limit;j<=Z+limit;j++){
@@ -424,13 +478,13 @@ function Scene(canvas){
   let b=gpu.upload(g.a);b.near=b.show=true;return b;
  }
  function frame(t,game,opt,dt){
-  const {quality,viewRange:horizonRange,detailRange,treeRange,creatureRange,reefRange}=Oceanic.graphics(opt,gpu.soft);
+  const {quality,viewRange:horizonRange,detailRange,treeRange,creatureRange,reefRange,grassRange,meshRange}=Oceanic.graphics(opt,gpu.soft);
   const lobby=!game,low=quality===0,high=quality>=2;
   if(game?.sim.fauna)game.sim.fauna.sight=creatureRange;
   let p=game?.p,w=game?.w,s=game?.s,eye,yaw,pitch,third=game?.third;
   const config=[quality,horizonRange,detailRange,treeRange,reefRange].join(',');
   const rw=canvas.clientWidth,rh=canvas.clientHeight,ratio=rw/rh;
-  const density=gpu.soft?min(1,(opt.low?570:840)/rw,540/rh):min(devicePixelRatio||1,(low?1050:high?2160:1620)/rw,low?.84:high?1.45:1.08);
+  const density=clamp((opt.scale||[87,96,100,100][quality])/100,.55,1)*(gpu.soft?min(1,(opt.low?570:840)/rw,540/rh):min(devicePixelRatio||1,(low?1050:high?2160:1620)/rw,low?.84:high?1.45:1.08));
   if(canvas.width!==floor(rw*density)||canvas.height!==floor(rh*density)){canvas.width=floor(rw*density);canvas.height=floor(rh*density)}
   const buffers=[],dyn=changing.reset(),arm=hands.reset(),fires=[];
   if(lobby){
@@ -439,7 +493,7 @@ function Scene(canvas){
    flock(dyn,4+sin(t*.134)*9,8.64,-22,t);
    spin+=Math.min(1,dt*7)*(turn-spin);
    dyn.place(1.636,.649,-3.19,PI+.87+spin+.13*sin(t*.6),1.13);
-   Art.hero(dyn,opt.color,0,0,'torch',false,{time:t,wrist:[.435,.123+.033*sin(t*1.9),-.264],angles:[.03,-.15,.024*sin(t*2)]});
+   Art.hero(dyn,opt.color,0,0,'torch',false,{style:opt.style,time:t,wrist:[.435,.123+.033*sin(t*1.9),-.264],angles:[.03,-.15,.024*sin(t*2)]});
    Art.building(dyn,{x:.553,y:.591,z:-2.48,k:'fire',rot:0},0,t);
    fires.push(.553,1.44,-2.48,1.47+.19*sin(t*7),4.18,2,-4.88,-1.8);
    for(let j=0;j<55;j++){
@@ -456,10 +510,23 @@ function Scene(canvas){
    }
    yaw=p.yaw;pitch=p.pitch+(game.motion?.kick||0);
    eye=[p.x,p.y+1.55+(p.moving?.044*sin(p.walk):0),p.z];
+   if(game.correction){
+    for(let i=0;i<3;i++)eye[i]+=game.correction[i]*=Math.exp(-dt*18);
+   }
    if(p.pinned||p.punch){
     third=false;eye[1]=p.y+.531+(p.punch?.42*(1-p.punch/.59):.025*sin(t*14));pitch=.228+.047*sin(t*11);
    }
-   if(third){
+   if(p.boat?.on){
+    yaw=p.boat.yaw+(game.pan||0);
+    pitch=clamp(p.pitch,-1.04,.79);
+    if(third){
+     pitch=clamp(pitch,-.86,-.16);
+     const range=10.6*cos(pitch);
+     eye=[p.x-range*sin(yaw),2.34-10.6*sin(pitch),p.z+range*cos(yaw)];
+    }else{
+     MarineArt.boatPose(dyn,p.boat,t,()=>{eye=dyn.pt([0,2.16,.16])});
+    }
+   }else if(third){
     const dx=sin(yaw)*cos(pitch),dz=-cos(yaw)*cos(pitch);
     const target=[eye[0]+dx*3.7,eye[1]+3.7*sin(pitch),eye[2]+dz*3.7];
     let armLength=0;
@@ -496,16 +563,17 @@ function Scene(canvas){
     // Histerese nas transições para evitar recarregar uma região ao oscilar na borda.
     const within=(level,r)=>d<r+(b?.reefLevel>=level?3:0);
     const reefLevel=!within(0,reefRange+12)?-1:!low&&within(2,high?31:24)?2:within(1,low?22:high?55:40)?1:0;
+    const far=d>max(detailRange+12,reefRange+14,low?56:92)+(b?.far?-3:3);
     const reefChange=b?.water&&b.reefLevel!==reefLevel;
     const refreshTrees=b&&detail&&b.detail&&d<treeRange+12&&hypot(b.focusX-p.x,b.focusZ-p.z)>(low?10:16);
-    if((!b||reefChange||refreshTrees||b.stamp!==w.stamp(i,j)||b.detail!==detail&&abs(d-detailRange)>3)&&(d<22||budget>0)){
+    if((!b||b.far!==far||reefChange||refreshTrees||b.stamp!==w.stamp(i,j)||b.detail!==detail&&abs(d-detailRange)>3)&&(d<22||budget>0)){
      if(b)gpu.dispose(b);budget--;
-     b=terrain(w,i,j,s,detail,p,low,treeRange,reefLevel);
-     Object.assign(b,{i,j,detail,reefLevel,focusX:p.x,focusZ:p.z,stamp:w.stamp(i,j),mask:w.chunk(i,j).filter(n=>s.cut[n.id]).map(n=>n.id).join('/')});chunks.set(id,b);
+     b=far?horizonMesh(w,i,j,s):terrain(w,i,j,s,detail,p,low,treeRange,reefLevel);
+     Object.assign(b,{i,j,far,detail,reefLevel,focusX:p.x,focusZ:p.z,stamp:w.stamp(i,j),mask:w.chunk(i,j).filter(n=>s.cut[n.id]).map(n=>n.id).join('/')});chunks.set(id,b);
     }
     if(b){b.near=d<42;b.reflect=d<min(horizonRange,[0,58,84,110][quality]);b.show=show;buffers.push(b)}
    }
-   if(!p.dive&&opt.grass!==false)pasture(w,s,eye,yaw,quality,ratio,buffers);
+   if(!p.dive&&opt.grass!==false)pasture(w,s,eye,yaw,quality,ratio,buffers,grassRange);
    const area=w.regions.zone(p.x,p.z);
    game.lands??=w.regions.nearest(p.x,p.z);
    if(!game.focus||distance(p,game.focus)>100){game.focus={x:p.x,z:p.z};game.lands=w.regions.nearest(p.x,p.z)}
@@ -574,7 +642,8 @@ function Scene(canvas){
    for(const animal of (game.away?game.animals:game.sim.animals)||[]){
     const d=distance(p,animal);
     if(d>creatureRange||(animal.x-eye[0])*sin(yaw)-(animal.z-eye[2])*cos(yaw)<-2)continue;
-    if(d<15)shade(dyn,animal.x,animal.z,animal.kind==='hen'?.345:.78,w.height,palette[w.biome(animal.x,animal.z)]);
+    if(d>meshRange){silhouette(dyn,animal,t,true);continue}
+    if(!low&&d<15)shade(dyn,animal.x,animal.z,animal.kind==='hen'?.345:.78,w.height,palette[w.biome(animal.x,animal.z)]);
     Wild.model(dyn,animal,t);
    }
    for(const event of (game.away?game.impacts:game.sim.fauna?.impacts)||[]){
@@ -603,7 +672,9 @@ function Scene(canvas){
     }
    }
    for(let m of game.mobs){
-    if(!m.den&&distance(p,m)>creatureRange)continue;
+    const d=distance(p,m);
+    if(!m.den&&(d>creatureRange||(m.x-eye[0])*sin(yaw)-(m.z-eye[2])*cos(yaw)<-3))continue;
+    if(!m.den&&d>meshRange){silhouette(dyn,m,t,false);continue}
     if(m.den){
      if(m.y<=m.base+.1)shade(dyn,m.x,m.z,2.34,w.height,0x323343);
      if(fires.length<16)fires.push(m.x,m.y+1.67,m.z,m.type===12?1.73:m.type===13?-1.18:1.93);
@@ -620,15 +691,45 @@ function Scene(canvas){
    }
    Atlas.spells(dyn,game,t,fires);
    MarineArt.life(dyn,game,t,low,creatureRange);
-   for(let v of [third?p:null,game.other])if(v&&distance(p,v)<72){
+   // Amortecimento visual do colega. A mira e a simulação usam a posição real.
+   const extra=game.away?game.company||[]:game.sim.members.slice(1);
+   const prevTeam=game.others||{},team=game.others={};
+   const squad=extra.filter(Boolean).map(v=>{
+    const prev=prevTeam[v.seat],motion=prev?.motion||Motion.create();
+    Motion.receive(motion,v,v.pose,dt);
+    let pose=v;
+    if(prev&&!v.boat?.on&&prev.v.swim===v.swim&&distance(prev.v,v)<4){
+     const u=1-Math.exp(-dt*18),a=prev.v,angle=v.yaw-a.yaw;
+     pose={...v,x:mix(a.x,v.x,u),y:mix(a.y,v.y,u),z:mix(a.z,v.z,u),yaw:a.yaw+Math.atan2(sin(angle),cos(angle))*u};
+    }
+    team[v.seat]={v:pose,motion};
+    return pose;
+   });
+   let peer=game.other;
+   if(peer){
+    const prev=game.peerPose;
+    if(prev&&distance(prev,peer)<4&&prev.swim===peer.swim&&!peer.boat?.on){
+     const f=1-Math.exp(-dt*18);
+     peer={...peer,x:mix(prev.x,peer.x,f),y:mix(prev.y,peer.y,f),z:mix(prev.z,peer.z,f),
+      yaw:prev.yaw+Math.atan2(sin(peer.yaw-prev.yaw),cos(peer.yaw-prev.yaw))*f};
+    }
+    game.peerPose={x:peer.x,y:peer.y,z:peer.z,yaw:peer.yaw,swim:peer.swim};
+   }else game.peerPose=null;
+   for(let v of [third?p:null,peer,...squad])if(v&&distance(p,v)<72){
     if(!v.swim&&v.y-w.height(v.x,v.z)<.1)shade(dyn,v.x,v.z,.59,w.height,palette[w.biome(v.x,v.z)]);
+    if(v.boat?.on){
+     const b=v.boat,a=-b.rudder*.77;
+     const hand=j=>[j*.297*cos(a),.262+j*.297*sin(a),-.545];
+     MarineArt.boatPose(dyn,b,t,()=>dyn.joint([0,.64,0],0,0,0,()=>Art.hero(dyn,v.color,0,0,'hand',false,{time:t,wrist:hand(1),left:hand(-1),style:v.style,outfit:v.outfit})));
+     continue;
+    }
     if(v.pilot){
      dyn.place(v.x,v.y+1.55,v.z,v.yaw);
      dyn.joint([0,0,0],0,.33*(v.pitch||0),.046*sin(1.72*t),()=>MarineArt.pod(dyn,t,Oceanic.powered(v)));continue;
     }
     dyn.place(v.x,v.y,v.z,v.yaw);
-    const q=Motion.pose(v===p?game.motion:game.remoteMotion,v,t);
-    q.outfit=v.outfit;q.dark=v.dark;
+    const q=Motion.pose(v===p?game.motion:v===peer?game.remoteMotion:team[v.seat].motion,v,t);
+    q.style=v.style;q.outfit=v.outfit;q.dark=v.dark;
     if(v.swim){
      const tool=v.bag?game.sim.sea.weapon(v):v.marineTool;
      Motion.swimmer(q,v,tool,t);
@@ -675,11 +776,11 @@ function Scene(canvas){
   const moon=alt<-.12,side=moon?-1:1;
   const sun=lobby?unit([.201,.235,-1]):unit([side*(east*.72-alt*.21),max(.016,alt*side),side*(-east*.76-alt*.199)]);
   wet=mix(wet,!lobby&&s.rain?1:0,min(1,dt*.57));
-  let horizon=blend(blend(0x304373,0xa2d6ef,day),east<0?0xfa8b79:0xffba78,dusk*.964);
+  let horizon=blend(blend(0x304373,0x91c5df,day),east<0?0xfa8b79:0xffba78,dusk*.964);
   if(lobby)horizon=blend(0xf98967,0xffc673,.48);
   horizon=blend(horizon,0x69788d,wet*.78);
   const phase=moon?0:clamp(.94+alt*6,0,1);
-  const light=tint(blend([.37,.55,.99],blend([1.17,1.067,.863],[1.72,.884,.454],dusk),phase),(.65+day*.39)*(1-wet*.72)*clamp(abs(alt+.12)*9,.05,1));
+  const light=tint(blend([.37,.55,.99],blend([.914,.873,.732],[1.72,.884,.454],dusk),phase),(.65+day*.39)*(1-wet*.72)*clamp(abs(alt+.12)*9,.05,1));
   // Pólen e poeira flutuam em coordenadas do mundo, ocultados pela profundidade.
   if(!lobby&&!p.dive&&wet<.77&&!s.base['r'+World.key(Math.round(p.x/3),Math.round(p.z/3))]){
    const motes=low?48:high?176:112;
@@ -696,7 +797,7 @@ function Scene(canvas){
    }
   }
   const f=lobby?min(1.68,ratio*1.08):1.32;
-  if(!lobby&&!third){
+  if(!lobby&&!third&&!p.boat?.on){
    const q=Motion.pose(game.motion,p,t);
    if(game.snack&&q.k==='hand'&&!game.motion?.cycle&&World.food(p)){
     q.k=World.food(p);q.xyz=[.406,-.33,-.791];q.rot=[0,-.18,-.22];
@@ -740,7 +841,16 @@ function Scene(canvas){
   const ceiling=dive&&w.ocean.cave(...eye)?w.ocean.chamber(eye[0],eye[2]):null;
   const caveLight=!ceiling?0:ceiling.hot?2:ceiling.kind==='grotto'||ceiling.pocket&&!ceiling.deep?.46:1;
   const diveInfo=[dive,!lobby&&Oceanic.lit(p)?p.pilot?2:1:0,caveLight];
-  const env={mirror:lobby||opt.reflections===false?0:[0,448,704,896][quality],diveInfo,veil,eye,look,right,up,sun,horizon,day,dusk,phase,light,shafts:lobby||low||opt.rays===false?0:high?11:6,dist:lobby?94:horizonRange,center:lobby?[0,0,-4]:[p.x,p.y,p.z],rain:wet,focal:[f/ratio,f],time:t,lit:!low&&opt.shadows!==false,fires};
+  // Alinhe o centro do mapa de sombras a texels inteiros no plano da luz.
+  const center=lobby?[0,0,-4]:[p.x,p.y,p.z];
+  if(!lobby&&!low&&opt.shadows!==false){
+   const u=unit(cross([0,1,0],sun)),v=cross(sun,u),pitch=46/1024;
+   for(const axis of [u,v]){
+    const along=axis.reduce((s,x,i)=>s+center[i]*x,0),snap=Math.round(along/pitch)*pitch-along;
+    for(let i=0;i<3;i++)center[i]+=snap*axis[i];
+   }
+  }
+  const env={mirror:lobby||opt.reflections===false?0:[0,448,704,896][quality],diveInfo,veil,eye,look,right,up,sun,horizon,day,dusk,phase,light,shafts:lobby||low||opt.rays===false?0:high?11:6,dist:lobby?94:horizonRange,center,rain:wet,focal:[f/ratio,f],time:t,lit:!low&&opt.shadows!==false,fires};
   gpu.render(env,buffers,dyn.a,arm.a,dyn.halos,arm.halos);
   return {rain:wet,day,dusk,loaded:chunks.size,env};
  }

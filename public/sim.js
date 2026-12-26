@@ -7,14 +7,26 @@ const Simulation = (s,world,emit=()=>{},away=false)=>{
  const A=typeof Arcana==='undefined'?require('./arcana'):Arcana;
  const marine=W.V.sea;marine.ready(s.p);
  A.ready(s.p);s.victories??={};s.discovered??={};
- let guest=null,mobs=[];
+ const members=[];let mobs=[];s.friendly=false;
  let hit=new Map(),contactId=0;
  function contact(p,t){
   if(!t||!Number.isFinite(t.x+t.y+t.z))return;
   p.contact={id:++contactId,k:t.k,x:t.x,y:t.y,z:t.z,h:t.h,mat:t.mat,col:t.col};
  }
  const base=()=>Object.values(s.base);
- const players=()=>guest?[s.p,guest]:[s.p];
+ const players=()=>[s.p,...members.filter(Boolean)];
+ function seat(n,p){
+  const old=members[n];
+  if(old){
+   const index=players().indexOf(old);
+   for(const m of mobs)for(const flag of ['carry','pin']){
+    if(m[flag]===index)delete m[flag];else if(m[flag]>index)m[flag]--;
+   }
+   for(const q of [...sea.shots,...magic.shots])if(q.seat===old.seat)q.life=0;
+  }
+  members[n]=p;
+  if(p){p.seat=n+1;A.ready(p);marine.ready(p)}
+ }
  const by=(p,k,r=5)=>base().find(n=>n.k===k&&distance(n,p)<r);
  const say=(p,t,fx='tap')=>emit(p,t,fx);
  const at=(x,z)=>key(round(x/3),round(z/3));
@@ -92,6 +104,7 @@ const Simulation = (s,world,emit=()=>{},away=false)=>{
   if(Number.isFinite(i.yaw))p.yaw=i.yaw;
   if(Number.isFinite(i.pitch))p.pitch=clamp(i.pitch,-1.47,1.47);
   p.hookWait=max(0,(p.hookWait||0)-dt);p.punch=max(0,(p.punch||0)-dt);
+  if(p.boat?.on)return sea.sail(p,i,dt);
   if(p.gripped||p.pinned){p.hook=null;p.gliding=false;p.vy=0;p.grace=p.buffer=0;p.moving=false;return}
   if(p.toss>0){
    const travel=dt*p.toss*24;
@@ -153,7 +166,7 @@ const Simulation = (s,world,emit=()=>{},away=false)=>{
   let roof=s.base['r'+at(p.x,p.z)];
   if(roof&&p.y>roof.y+.91){p.y=roof.y+.91;p.vy=min(p.vy,0)}
  }
- function target(p,objects=mobs,other=p===s.p?guest:s.p){
+ function target(p,objects=mobs,other=null,company=[]){
   if(p.gripped){
    const bat=objects.find(m=>m.carry!=null&&distance(p,m)<.9);
    if(bat)return bat;
@@ -182,6 +195,8 @@ const Simulation = (s,world,emit=()=>{},away=false)=>{
   for(let m of objects)consider(m);
   if(!best||!['axe','pick','hammer','shovel'].includes(p.tool))for(let m of fauna.animals)if(!wall||distance(p,m)<wall.dist)consider(m);
   if(other)consider(other,'visitor');
+  for(const v of company)if(v)consider(v,'visitor');
+  for(const v of players())if(v!==p&&v!==other)consider(v,'visitor');
   if((p.tool==='staff'||p.tool==='bow')&&!best){
    let closest=34;
    const slope=Math.tan(p.pitch);
@@ -252,6 +267,7 @@ const Simulation = (s,world,emit=()=>{},away=false)=>{
   if(p.hp>0)return;
   if(p.raid){p.failed=true;return}
   p.pinned=0;p.hook=null;p.gripped=false;p.toss=0;p.charge=0;p.hp=100;p.food=70;p.immune=7;p.vy=0;
+  if(p.boat)Object.assign(p.boat,{on:false,speed:0,rudder:0});
   p.pilot=false;p.dive=false;p.swim=false;p.air=marine.capacity(p);
   [p.x,p.z]=p.home;p.y=ground(p.x,p.z,p.y);
   say(p,'Você voltou ao acampamento.','return');
@@ -260,6 +276,8 @@ const Simulation = (s,world,emit=()=>{},away=false)=>{
   if(!cmd||typeof cmd!=='object'||p.failed)return;
   const {op,k,idx}=cmd;
   if(p.pinned){if(op==='struggle')magic.escape(p);return}
+  if(op==='helm'||op==='packBoat')return sea.helm(p,op==='packBoat');
+  if(p.boat?.on&&!['eat','wear','lamp','craft','tool','style'].includes(op))return;
   if(['ward','change','marineHit','draw','release','cancelDraw'].includes(op))return sea.combat(p,op);
   if(['wear','lamp','pod','recall','battery','observe'].includes(op))return sea.control(p,op,k);
   if(p.swim&&(op==='hit'||op==='shoot'))return sea.combat(p,'marineHit');
@@ -322,6 +340,7 @@ const Simulation = (s,world,emit=()=>{},away=false)=>{
   }
   if(op==='store'&&t?.k==='chest'&&W.things.includes(k)&&!p.raid){
    const a=cmd.take?t:p,b=cmd.take?p:t;
+   if(k==='cutter')return say(p,'O veleiro acompanha o piloto.');
    if(k==='pod')return say(p,'O submarino acompanha o piloto.');
    if(a===p&&marine.worn(p,k))return say(p,'Retire o equipamento antes de guardar.');
    if(a.bag[k]>0){a.bag[k]--;give(b,k,1);say(p,names[k]+' transferido.')}
@@ -329,7 +348,7 @@ const Simulation = (s,world,emit=()=>{},away=false)=>{
   }
   if(op==='remove'&&t&&s.base[t.id]&&p===s.p){
    if(t.k==='chest'&&Object.values(t.bag).some(v=>v>0))return say(p,'Esvazie o baú antes.');
-   if(t.k==='gate'&&guest)return say(p,'Há uma visita em curso.');
+   if(t.k==='gate'&&members.some(Boolean))return say(p,'Há uma visita em curso.');
    if(pad(t)&&base().some(b=>builder.under(b,t)))return say(p,'Remova o que está sobre o piso.');
    if(t.k==='window'){
     t.k=W.walls.includes(t.finish)?t.finish:'wall';delete t.finish;give(p,'fiber',1);return say(p,'Janela retirada. Parede restaurada.','wood');
@@ -346,11 +365,11 @@ const Simulation = (s,world,emit=()=>{},away=false)=>{
     if(v>0){t.bag.wood-=v;p.loot=(p.loot||0)+v;(p.reserved??=[]).push([t.id,v]);return say(p,'Carga recolhida. Volte ao Tear!','craft')}
     return say(p,'Sem espaço ou sem madeira exposta.');
    }
-   if(t.k==='gate'&&p===guest){p.exit=true;return}
+   if(t.k==='gate'&&p!==s.p){p.exit=true;return}
    if(t.k==='fire'&&!p.raid){p.home=[t.x+1.25,t.z];return say(p,'Ponto de retorno marcado.')}
   }
   if(!['use','hit'].includes(op)||p.cd>0)return;
-  if(['staff','bow'].includes(p.tool)&&(t?.k==='mob'||t===s.p||t===guest))return say(p,'Segure o clique para lançar.');
+  if(['staff','bow'].includes(p.tool)&&(t?.k==='mob'||players().includes(t)))return say(p,'Segure o clique para lançar.');
   p.cd=({sword:p.swordStyle==='saber'?.32:.43,axe:.61,hammer:.76,staff:.58,shovel:.44})[p.tool]||.36;
   if(!t)return say(p,'','miss');
   if(t.k!=='animal'&&t.k!=='mob')contact(p,t);
@@ -359,11 +378,11 @@ const Simulation = (s,world,emit=()=>{},away=false)=>{
    if(op!=='hit'||distance(p,t)>3.1)return say(p,'Aproxime-se para caçar.');
    return fauna.hit(t,p,p.tool==='sword'?A.melee(p):p.tool==='axe'?20:7,say);
   }
-  if(t===s.p||t===guest||t.k==='mob'){
+  if(players().includes(t)||t.k==='mob'){
    if(distance(p,t)>(p.tool==='sword'?3.6:2.9))return say(p,'Chegue mais perto.');
    const dmg=({sword:A.melee(p),axe:20,pick:12,hammer:28,shovel:9})[p.tool]||6;
    if(t.k==='mob'){if(p.tool==='sword'&&p.swordStyle==='winterBlade')t.chill=2;return magic.hit(p,t,dmg)}
-   if(guest?.raid)hurt(t,dmg);else return say(p,'Aliados estão protegidos.');
+   if(p.raid||t.raid||s.friendly)hurt(t,dmg);else return say(p,'Aliados estão protegidos.');
    return say(p,'−'+dmg,'hit');
   }
   if(s.base[t.id]||t.k==='shop')return;
@@ -378,9 +397,9 @@ const Simulation = (s,world,emit=()=>{},away=false)=>{
   say(p,Object.entries(drops).map(([k,v])=>'+'+v+' '+names[k]).join('   '),'harvest');
  }
  function tick(dt,first={},second={}){
-  s.time+=dt;
-  if(s.time>=720){
-   s.time-=720;s.day++;hit.clear();
+  W.advanceTime(s,dt);
+  if(s.time>=720-1e-8){
+   s.time=max(0,s.time-720);s.day++;hit.clear();
    for(const k in s.taken)if(s.taken[k]<=s.day)delete s.taken[k];
    for(let id in s.cut)if(s.cut[id]<=s.day){
     const [x,z]=id.split(',').map(a=>Number(a)/10);
@@ -390,8 +409,11 @@ const Simulation = (s,world,emit=()=>{},away=false)=>{
   if((s.weather-=dt)<=0){s.rain=s.rain?0:1;s.weather=s.rain?35+Math.random()*55:85+Math.random()*240}
   const night=s.time<165||s.time>562;
   for(let p of players()){
-   move(p,p===s.p?first:second,dt);p.cd=max(0,p.cd-dt);p.immune-=dt;
-   sea.tick(p,dt);magic.cast(p,(p===s.p?first:second).channel,dt);
+   const input=p===s.p?first:second.seats?.[p.seat-1]||second;
+   if(p!==s.p&&typeof input.drive==='function')input.drive(move,p,dt);
+   else move(p,input,dt);
+   p.cd=max(0,p.cd-dt);p.immune-=dt;
+   sea.tick(p,dt);magic.cast(p,input.channel&&!p.boat?.on,dt);
    let covered=s.base['r'+at(p.x,p.z)];
    p.food=max(0,p.food-dt*(.06+(p.moving?.048:0)+(s.rain&&!covered?.06:0)));
    if(!p.food&&p.immune<=0){hurt(p,2,true);p.immune=4}
@@ -402,8 +424,8 @@ const Simulation = (s,world,emit=()=>{},away=false)=>{
    }
    let b=world.biome(p.x,p.z);if(!p.seen.includes(b)){p.seen.push(b);p.xp+=25;say(p,W.biomes[b]+' • +25 XP','craft')}
   }
-  sea.advance(dt,guest);magic.tick(dt,night);fauna.tick(dt,night);
+  sea.advance(dt,members[0]);magic.tick(dt,night);fauna.tick(dt,night);
  }
- return {sea,fauna,tick,move,act,target,by,ground,plan,need,magic,animals:fauna.animals,get mobs(){return mobs},get guest(){return guest},set guest(p){guest=p;if(p){A.ready(p);marine.ready(p)}}};
+ return {sea,fauna,tick,move,act,target,by,ground,plan,need,magic,animals:fauna.animals,get mobs(){return mobs},members,seat,get guest(){return members[0]||null},set guest(p){seat(0,p)}};
 };
 if(typeof module!=='undefined')module.exports=Simulation;

@@ -486,6 +486,11 @@ function trades(n,day){
  const choose=floor(hash(round(n.x),round(n.z),day)*6);
  return [[{wood:4},'fruit',3],[{stone:4},'iron',2],[{wood:6},'glass',1],[{iron:1},'copper',2],[{fiber:2},'stone',5],[{fruit:3},'glass',2],[{copper:1},'stew',2],[{fiber:4},'sail',1],[{glass:1},'tonic',1]].filter((_,i)=>i<3||i===3+choose);
 }
-return {V,roofs:V.roofs,walls,doors,panels,opening,validAreas,clamp,hash,noise,mix,key,distance,biomes,names,things,tools,recipes,build,info,advanced,foods,food,validSoil,SIZE,make,player,fresh,enough,pay,give,level,trades};
+// O relógio antigo continua de 0 a 720. A fauna usa segundos reais.
+function advanceTime(s,dt){
+ s.tide=(Number.isFinite(s.tide)?s.tide:s.time)+dt;
+ s.time+=dt*.5;
+}
+return {V,advanceTime,roofs:V.roofs,walls,doors,panels,opening,validAreas,clamp,hash,noise,mix,key,distance,biomes,names,things,tools,recipes,build,info,advanced,foods,food,validSoil,SIZE,make,player,fresh,enough,pay,give,level,trades};
 })();
 if(typeof module!=='undefined')module.exports=World;
